@@ -223,6 +223,9 @@ def _implicit_input_expr(
     *,
     context: str = "expression",
 ) -> sp.Expr:
+    source = value.get("_value") if isinstance(value, dict) else value
+    if isinstance(source, str) and "=" in source:
+        raise _ImplicitInputError("the answer must be an expression")
     try:
         # General symbolic lens conversion evaluates fractions. Preserve the
         # submitted structure here so x/x and 1/(1/x) still expose their poles.
@@ -247,11 +250,15 @@ def _implicit_input_expr(
                 allow_trig_functions=True,
                 simplify_expression=False,
             )
+        elif isinstance(value, sp.Basic):
+            parsed = value
         else:
             parsed = _input_to_expr(value, variables)
         if not isinstance(parsed, sp.Expr):
-            raise TypeError("the answer must be an expression")
+            raise _ImplicitInputError("the answer must be an expression")
         return _align_symbols_by_name(parsed, variables)
+    except _ImplicitInputError:
+        raise
     except (sympy_utils.BaseSympyError, TypeError, ValueError) as exc:
         raise _ImplicitInputError(
             f"the {context} could not be parsed as an expression"
@@ -295,9 +302,17 @@ def _fold_rational_constants(expr: sp.Expr) -> sp.Expr:
             > _MAX_CONSTANT_BITS
         ):
             raise _ImplicitInputError(
-                "constant arithmetic exceeds the working size limit"
+                f"constant arithmetic exceeds the {_MAX_CONSTANT_BITS}-bit working size limit"
             )
         return value
+
+    def integer_power(base: sp.Rational, exponent: int) -> sp.Rational:
+        base_bits = max(abs(int(base.p)).bit_length(), int(base.q).bit_length())
+        if abs(exponent) * base_bits > _MAX_CONSTANT_BITS and base not in (0, 1, -1):
+            raise _ImplicitInputError(
+                f"constant power exceeds the {_MAX_CONSTANT_BITS}-bit working size limit"
+            )
+        return bounded(cast(sp.Rational, base**exponent))
 
     def visit(value: sp.Expr) -> sp.Expr:
         if isinstance(value, sp.Rational):
@@ -318,25 +333,24 @@ def _fold_rational_constants(expr: sp.Expr) -> sp.Expr:
                 return result
             base, exponent = rationals
             if isinstance(exponent, sp.Integer) and (base != 0 or exponent >= 0):
-                base_bits = max(abs(int(base.p)).bit_length(), int(base.q).bit_length())
-                if abs(exponent) * base_bits > _MAX_CONSTANT_BITS and base not in (
-                    0,
-                    1,
-                    -1,
-                ):
+                return integer_power(base, int(exponent))
+            if base >= 0 and (base != 0 or exponent > 0):
+                # Extract rational roots directly, without symbolic perfect-
+                # power/factoring work. An exact root that fits the coefficient
+                # limit needs at most this many input bits. The subsequent
+                # integer power uses the same working guard as literal powers.
+                base_bits = max(int(base.p).bit_length(), int(base.q).bit_length())
+                base_limit = _CAD_MAX_COEFFICIENT_BITS * int(exponent.q)
+                if base_bits > base_limit:
                     raise _ImplicitInputError(
-                        "constant power exceeds the working size limit"
+                        f"constant radical base numerators and denominators must fit in {base_limit} bits"
                     )
-                return bounded(cast(sp.Rational, base**exponent))
-            if (
-                base >= 0
-                and (base != 0 or exponent > 0)
-                and abs(exponent.p) <= _CAD_MAX_TOTAL_DEGREE
-                and exponent.q <= _CAD_MAX_TOTAL_DEGREE
-            ):
-                # Small exact radicals such as sqrt(4) must not consume a CAD
-                # variable. Irrational or nonreal powers retain their original
-                # structure and principal-real domain requirements.
+                if base in (0, 1):
+                    return base
+                if exponent.q >= base_bits:
+                    # A nontrivial exact qth root needs at least q+1 bits.
+                    # This also keeps enormous root indices out of the backend.
+                    return value.func(*arguments, evaluate=False)
                 numerator, numerator_exact = sp.integer_nthroot(
                     int(base.p), int(exponent.q)
                 )
@@ -344,8 +358,8 @@ def _fold_rational_constants(expr: sp.Expr) -> sp.Expr:
                     int(base.q), int(exponent.q)
                 )
                 if numerator_exact and denominator_exact:
-                    return bounded(
-                        sp.Rational(numerator, denominator) ** int(exponent.p)
+                    return integer_power(
+                        sp.Rational(numerator, denominator), int(exponent.p)
                     )
         if arguments == value.args:
             return value
@@ -729,7 +743,15 @@ def _rational_polynomials(
         # A fraction that cannot fit this stricter intermediate envelope may
         # still fit the existing powered-expression envelope.
         return None
-    return normalized, denominator, tuple(divisors)
+    # Temporary power placeholders must not affect polynomial identity when
+    # the reference and candidate contribute the same original divisor.
+    return (
+        normalized,
+        sp.Poly(denominator.as_expr(), *variables, domain=sp.QQ),
+        tuple(
+            sp.Poly(divisor.as_expr(), *variables, domain=sp.QQ) for divisor in divisors
+        ),
+    )
 
 
 def _normalize_rational_residuals(
@@ -1177,9 +1199,10 @@ def validate_implicit_expression_input(
         if decision is not None:
             if decision.timed_out or (decision.reason or "").startswith("cad-error:"):
                 return True
+            detail = decision.reason or "cad-domain-unproved"
             raise _ImplicitInputError(
-                "could not prove that powered expressions are real and defined "
-                f"throughout the comparison region ({decision.reason})"
+                "could not prove that all divisors are nonzero "
+                f"throughout the comparison region ({detail})"
             )
         zero_relation = cast(Boolean, sp.Eq(residual, 0, evaluate=False))
         problem = _abstract_powered_formula(

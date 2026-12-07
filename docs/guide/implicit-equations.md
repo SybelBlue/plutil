@@ -119,8 +119,12 @@ Exact constant arithmetic is folded before polynomial validation, so constant
 radicals such as `sqrt(4)` do not need auxiliary variables. Large constants may
 cancel (for example, `y-x+2^70-2^70` or `y-10^20*x/10^20`); the resulting
 polynomial must still satisfy the 64-bit coefficient limit. Constant arithmetic
-has a separate bounded working size, checked before raising constants to large
-powers. Exact rational witness coordinates are normalized as well: `"1/2"` and
+has a 12,800-bit working size, checked before raising constants to large powers.
+Exact rational roots are extracted with integer arithmetic; a root of degree
+`q` permits at most `64*q` bits in its base's numerator and denominator. These
+guards also apply to witness coordinates. Exact constant powers such as
+`9^(5/2)` fold to their rational values before polynomial degree validation.
+Exact rational witness coordinates are normalized as well: `"1/2"` and
 `"2/4"` identify the same point for witness-count requirements.
 
 Decimals are not silently rationalized. If a question permits decimal input,

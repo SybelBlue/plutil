@@ -77,8 +77,21 @@ def test_guarded_parabola_family(
         ("y-2*x+z", "y - 4^(1/2)*x + z", "x y z"),
         ("y-x", "y - x + 2^70 - 2^70", "x y"),
         ("y-x", "y - 10^20*x/10^20", "x y"),
+        ("27-x", "9^(3/2)-x", "x"),
+        ("243-x", "9^(5/2)-x", "x"),
+        ("1/243-x", "9^(-5/2)-x", "x"),
+        ("2-x", "32^(1/5)-x", "x"),
     ],
-    ids=["constant-sqrt", "three-variable-radical", "constant-sum", "constant-product"],
+    ids=[
+        "constant-sqrt",
+        "three-variable-radical",
+        "constant-sum",
+        "constant-product",
+        "radical-cube",
+        "radical-fifth-power",
+        "negative-radical-power",
+        "fifth-root",
+    ],
 )
 def test_exact_constant_arithmetic_in_parsed_residuals(
     serialized: bool, reference: str, candidate: str, names: str
@@ -95,6 +108,74 @@ def test_exact_constant_arithmetic_in_parsed_residuals(
     assert result.accepted and result.exact
     assert result.method == "canonical"
     assert data == original
+
+
+@pytest.mark.parametrize("entry", ["compare", "validate", "witness"])
+def test_oversized_radicals_are_rejected_before_root_extraction(
+    monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    x = sp.Symbol("x")
+    radical = f"{(1 << 12700) + 12345}^(1/2)"
+    data = question_data(
+        submitted_answers={"answer": _symbolic_json(radical + "-x", (x,))}
+    )
+
+    def unexpected_root(*args: object, **kwargs: object) -> None:
+        pytest.fail("an oversized radical base must be rejected before root extraction")
+
+    monkeypatch.setattr(equivalence.sp, "integer_nthroot", unexpected_root)
+    message = "constant radical base numerators and denominators must fit in 128 bits"
+    if entry == "validate":
+        assert not validate_implicit_expression_input(
+            SympyQuestion(data, "answer", variables=x)
+        )
+        assert message in data["format_errors"]["answer"]
+        assert data["submitted_answers"]["answer"] is None
+    elif entry == "compare":
+        with pytest.raises(ValueError, match=message):
+            check_implicit_equivalence(x, radical + "-x", variables=x)
+    else:
+        with pytest.raises(ValueError, match=message):
+            check_implicit_equivalence(
+                x, x, variables=x, witnesses=ImplicitWitnesses(neq={x: radical})
+            )
+
+
+def test_shared_divisors_have_only_original_polynomial_generators() -> None:
+    x, y = sp.symbols("x y")
+    divisors: set[sp.Poly] = set()
+    for residual in ("sqrt(y)+1/(x+1)", "y^(1/3)+2/(x+1)"):
+        fraction = equivalence._rational_polynomials(
+            equivalence._validated_implicit_expr(residual, (x, y)),
+            (x, y),
+            max_total_degree=4,
+            max_terms=30,
+            max_coefficient_bits=64,
+        )
+        assert fraction is not None
+        _numerator, denominator, original_divisors = fraction
+        assert denominator.gens == (x, y)
+        divisors.update(original_divisors)
+    assert divisors == {sp.Poly(x + 1, x, y, domain=sp.QQ)}
+
+
+@pytest.mark.parametrize(
+    "validator",
+    [validate_implicit_polynomial_input, validate_implicit_expression_input],
+)
+@pytest.mark.parametrize(
+    "answer",
+    ["x = 1", pl.to_json(sp.Interval(0, 1)), sp.Eq(sp.Symbol("x"), 1)],
+    ids=["equation-string", "set-json", "equation-object"],
+)
+def test_nonexpression_submissions_receive_an_expression_error(
+    validator: Callable[[SympyQuestion], bool], answer: Any
+) -> None:
+    x = sp.Symbol("x")
+    data = question_data(submitted_answers={"answer": answer})
+    assert not validator(SympyQuestion(data, "answer", variables=x))
+    assert "the answer must be an expression" in data["format_errors"]["answer"]
+    assert data["submitted_answers"]["answer"] is None
 
 
 @pytest.mark.parametrize("serialized", [False, True], ids=["string", "json-string"])
@@ -258,6 +339,7 @@ def test_divisor_zero_anywhere_in_region_prevents_clearing(
     )
     assert data["submitted_answers"]["answer"] is None
     assert "cad-domain-invalid" in data["format_errors"]["answer"]
+    assert "divisors are nonzero" in data["format_errors"]["answer"]
 
 
 @pytest.mark.parametrize(
@@ -345,7 +427,11 @@ def test_original_divisors_survive_nested_reciprocals_and_cancellation(
         (lambda x: (x + 2**80) / x, "64 bits"),
         (
             lambda x: sp.Add(x, sp.Pow(2, 10**9, evaluate=False), evaluate=False),
-            "working size limit",
+            "12800-bit working size limit",
+        ),
+        (
+            lambda x: sp.Pow(2, sp.Rational(1, 2**100), evaluate=False) - x,
+            "total degree 4",
         ),
         (
             lambda x: sp.Add(
