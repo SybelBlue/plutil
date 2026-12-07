@@ -143,6 +143,7 @@ def test_slices_return_an_exact_counterexample() -> None:
         x**2 + y**2 - 1,
         x**2 + 2 * y**2 - 1,
         variables=(x, y),
+        seed=0,
     )
 
     assert result.verdict == "different"
@@ -844,7 +845,9 @@ def test_cad_proves_supported_rational_power_equivalences(
 
 
 @pytest.mark.parametrize("exponent", [-1, -2, -3])
-def test_cad_proves_negative_integer_power_equivalences(exponent: int) -> None:
+def test_normalization_proves_negative_integer_power_equivalences(
+    exponent: int,
+) -> None:
     x, y = sp.symbols("x y")
 
     result = check_implicit_equivalence(
@@ -856,7 +859,7 @@ def test_cad_proves_negative_integer_power_equivalences(exponent: int) -> None:
 
     assert result.verdict == "equivalent"
     assert result.exact
-    assert result.method == "cad"
+    assert result.method == "canonical"
 
 
 def test_negative_integer_powers_allow_negative_bases() -> None:
