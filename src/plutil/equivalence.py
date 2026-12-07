@@ -11,9 +11,9 @@ zero sets agree in the requested region.
 from __future__ import annotations
 
 import random
-import time
 from collections.abc import Mapping
 from dataclasses import dataclass
+from time import monotonic as _monotonic
 from typing import Literal, cast
 
 import numpy as np
@@ -57,12 +57,13 @@ _CAD_MAX_CONDITION_ATOMS = 4
 _CAD_MAX_COEFFICIENT_BITS = 64
 _MAX_SLICES_PER_VARIABLE = 20
 _MAX_VALIDATION_OPS = 200
+_MAX_CONSTANT_BITS = _MAX_VALIDATION_OPS * _CAD_MAX_COEFFICIENT_BITS
 _MIN_HEURISTIC_EQ_WITNESSES = 3
 type ImplicitVerdict = Literal["equivalent", "different", "inconclusive"]
 type ImplicitMethod = Literal["canonical", "witness", "cad"]
 type ImplicitStrategy = Literal["auto", "canonical", "witness", "cad"]
 type InconclusivePolicy = Literal["reject", "witness"]
-type WitnessCoordinate = ExprInput | rand.sp.Domain
+type WitnessCoordinate = ExprInput | str | rand.sp.Domain
 type WitnessPoint = Mapping[Variable, WitnessCoordinate]
 type VariableDomains = Mapping[Variable, sp.Set]
 
@@ -133,6 +134,12 @@ class _PoweredProblem:
     polynomials: tuple[sp.Poly, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _RationalNormalization:
+    residuals: tuple[sp.Poly | sp.Expr, ...]
+    failure: _PoweredCadDecision | None = None
+
+
 type _CadQuantifier = tuple[
     Literal["exists", "forall"], sp.Symbol | tuple[sp.Symbol, ...]
 ]
@@ -180,6 +187,14 @@ def _align_symbols_by_name[T: sp.Basic](
         if symbol != declared:
             replacements[symbol] = declared
 
+    return _replace_preserving_structure(value, replacements)
+
+
+def _replace_preserving_structure[T: sp.Basic](
+    value: T, replacements: Mapping[sp.Basic, sp.Basic]
+) -> T:
+    """Replace nodes without cancelling powers or hiding undefined points."""
+
     def replace(item: sp.Basic) -> sp.Basic:
         if item in replacements:
             return replacements[item]
@@ -203,13 +218,47 @@ def _align_symbols_by_name[T: sp.Basic](
 
 
 def _implicit_input_expr(
-    value: ExprInput,
+    value: ExprInput | str,
     variables: OneOrMore[Variable] = (),
     *,
     context: str = "expression",
 ) -> sp.Expr:
+    source = value.get("_value") if isinstance(value, dict) else value
+    if isinstance(source, str) and "=" in source:
+        raise _ImplicitInputError("the answer must be an expression")
     try:
-        return _align_symbols_by_name(_input_to_expr(value, variables), variables)
+        # General symbolic lens conversion evaluates fractions. Preserve the
+        # submitted structure here so x/x and 1/(1/x) still expose their poles.
+        if isinstance(value, dict) and sympy_utils.is_sympy_json(value):
+            parsed = sympy_utils.json_to_sympy(
+                value.copy(),
+                allow_complex=True,
+                allow_sets=True,
+                allow_trig_functions=True,
+                simplify_expression=False,
+            )
+        elif isinstance(value, str):
+            parsed = sympy_utils.convert_string_to_sympy(
+                value,
+                [
+                    var_to_symbol(item).name
+                    for item in _normalize_one_or_more(variables)
+                ],
+                allow_complex=True,
+                allow_hidden=True,
+                allow_sets=True,
+                allow_trig_functions=True,
+                simplify_expression=False,
+            )
+        elif isinstance(value, sp.Basic):
+            parsed = value
+        else:
+            parsed = _input_to_expr(value, variables)
+        if not isinstance(parsed, sp.Expr):
+            raise _ImplicitInputError("the answer must be an expression")
+        return _align_symbols_by_name(parsed, variables)
+    except _ImplicitInputError:
+        raise
     except (sympy_utils.BaseSympyError, TypeError, ValueError) as exc:
         raise _ImplicitInputError(
             f"the {context} could not be parsed as an expression"
@@ -217,7 +266,7 @@ def _implicit_input_expr(
 
 
 def _validated_implicit_expr(
-    value: ExprInput | sp.Expr,
+    value: ExprInput | str,
     variables: tuple[sp.Symbol, ...],
     *,
     align_symbols: bool = True,
@@ -234,7 +283,89 @@ def _validated_implicit_expr(
         raise _ImplicitInputError(f"undeclared variables: {names}")
     if sp.count_ops(expr) > _MAX_VALIDATION_OPS:
         raise _ImplicitInputError("the expression is too large")
-    return expr
+    return _fold_rational_constants(expr)
+
+
+def _fold_rational_constants(expr: sp.Expr) -> sp.Expr:
+    """Evaluate bounded rational arithmetic, preserving all variable structure.
+
+    Unevaluated parsing also leaves literal coefficients and exponents such as
+    1/3 unevaluated. Fold those without simplifying variable-dependent powers
+    or concealing an undefined constant reciprocal. A separate working bit
+    limit permits cancellation of large literals; polynomial construction
+    still enforces the final 64-bit coefficient limit.
+    """
+
+    def bounded(value: sp.Rational) -> sp.Rational:
+        if (
+            max(abs(int(value.p)).bit_length(), int(value.q).bit_length())
+            > _MAX_CONSTANT_BITS
+        ):
+            raise _ImplicitInputError(
+                f"constant arithmetic exceeds the {_MAX_CONSTANT_BITS}-bit working size limit"
+            )
+        return value
+
+    def integer_power(base: sp.Rational, exponent: int) -> sp.Rational:
+        base_bits = max(abs(int(base.p)).bit_length(), int(base.q).bit_length())
+        if abs(exponent) * base_bits > _MAX_CONSTANT_BITS and base not in (0, 1, -1):
+            raise _ImplicitInputError(
+                f"constant power exceeds the {_MAX_CONSTANT_BITS}-bit working size limit"
+            )
+        return bounded(cast(sp.Rational, base**exponent))
+
+    def visit(value: sp.Expr) -> sp.Expr:
+        if isinstance(value, sp.Rational):
+            return bounded(value)
+        if not isinstance(value, (sp.Add, sp.Mul, sp.Pow)):
+            return value
+        arguments = tuple(visit(cast(sp.Expr, argument)) for argument in value.args)
+        if all(isinstance(argument, sp.Rational) for argument in arguments):
+            rationals = cast(tuple[sp.Rational, ...], arguments)
+            if isinstance(value, (sp.Add, sp.Mul)):
+                result = sp.S.Zero if isinstance(value, sp.Add) else sp.S.One
+                for argument in rationals:
+                    result = bounded(
+                        result + argument
+                        if isinstance(value, sp.Add)
+                        else result * argument
+                    )
+                return result
+            base, exponent = rationals
+            if isinstance(exponent, sp.Integer) and (base != 0 or exponent >= 0):
+                return integer_power(base, int(exponent))
+            if base >= 0 and (base != 0 or exponent > 0):
+                # Extract rational roots directly, without symbolic perfect-
+                # power/factoring work. An exact root that fits the coefficient
+                # limit needs at most this many input bits. The subsequent
+                # integer power uses the same working guard as literal powers.
+                base_bits = max(int(base.p).bit_length(), int(base.q).bit_length())
+                base_limit = _CAD_MAX_COEFFICIENT_BITS * int(exponent.q)
+                if base_bits > base_limit:
+                    raise _ImplicitInputError(
+                        f"constant radical base numerators and denominators must fit in {base_limit} bits"
+                    )
+                if base in (0, 1):
+                    return base
+                if exponent.q >= base_bits:
+                    # A nontrivial exact qth root needs at least q+1 bits.
+                    # This also keeps enormous root indices out of the backend.
+                    return value.func(*arguments, evaluate=False)
+                numerator, numerator_exact = sp.integer_nthroot(
+                    int(base.p), int(exponent.q)
+                )
+                denominator, denominator_exact = sp.integer_nthroot(
+                    int(base.q), int(exponent.q)
+                )
+                if numerator_exact and denominator_exact:
+                    return integer_power(
+                        sp.Rational(numerator, denominator), int(exponent.p)
+                    )
+        if arguments == value.args:
+            return value
+        return value.func(*arguments, evaluate=False)
+
+    return visit(expr)
 
 
 def _variables(variables: OneOrMore[Variable]) -> tuple[sp.Symbol, ...]:
@@ -411,7 +542,7 @@ def _validate_powered_residual_limits(
 
 
 def _residual(
-    value: ExprInput | sp.Expr,
+    value: ExprInput | str,
     variables: tuple[sp.Symbol, ...],
     *,
     max_total_degree: int,
@@ -447,7 +578,7 @@ def _residual(
 
 
 def _polynomial(
-    value: ExprInput | sp.Expr,
+    value: ExprInput | str,
     variables: tuple[sp.Symbol, ...],
     *,
     align_symbols: bool = True,
@@ -495,6 +626,211 @@ def _polynomial(
     return poly
 
 
+def _rational_polynomials(
+    expr: sp.Expr,
+    variables: tuple[sp.Symbol, ...],
+    *,
+    max_total_degree: int,
+    max_terms: int,
+    max_coefficient_bits: int,
+) -> tuple[sp.Poly | sp.Expr, sp.Poly, tuple[sp.Poly, ...]] | None:
+    """Build bounded fractions without cancelling original divisor restrictions.
+
+    The input has already passed residual validation. Noninteger powers are
+    opaque polynomial placeholders; they retain the existing powered path and
+    must survive fraction construction unchanged, including nested divisors.
+    Every intermediate polynomial is bounded, and multiplication/powering is
+    degree-checked before expansion. No general simplify/together/cancel runs.
+    """
+    if any(
+        not isinstance(node, (sp.Rational, sp.Symbol, sp.Add, sp.Mul, sp.Pow))
+        or (isinstance(node, sp.Pow) and not isinstance(node.exp, sp.Rational))
+        for node in sp.preorder_traversal(expr)
+    ):
+        return None
+    if not any(
+        isinstance(power.exp, sp.Integer) and power.exp < 0
+        for power in expr.atoms(sp.Pow)
+    ):
+        return None
+
+    powers = {
+        power: sp.Dummy("power")
+        for power in expr.atoms(sp.Pow)
+        if isinstance(power.exp, sp.Rational) and power.exp.q != 1
+    }
+    polynomial_variables = (*variables, *powers.values())
+
+    def bounded(value: sp.Expr) -> sp.Poly:
+        return _polynomial(
+            value,
+            polynomial_variables,
+            align_symbols=False,
+            max_total_degree=max_total_degree,
+            max_terms=max_terms,
+            max_coefficient_bits=max_coefficient_bits,
+        )
+
+    one = bounded(sp.S.One)
+    divisors: dict[sp.Poly, None] = {}
+
+    def multiply(left: sp.Poly, right: sp.Poly) -> sp.Poly:
+        if left.total_degree() + right.total_degree() > max_total_degree:
+            raise _ImplicitInputError("rational normalization exceeds the degree limit")
+        return bounded((left * right).as_expr())
+
+    def power(poly: sp.Poly, exponent: int) -> sp.Poly:
+        if (
+            poly.total_degree() * exponent > max_total_degree
+            or exponent > max_total_degree
+        ):
+            raise _ImplicitInputError("rational normalization exceeds the degree limit")
+        return bounded((poly**exponent).as_expr())
+
+    def fraction(value: sp.Expr) -> tuple[sp.Poly, sp.Poly]:
+        if isinstance(value, sp.Pow) and value in powers:
+            return bounded(powers[value]), one
+        if isinstance(value, (sp.Rational, sp.Symbol)):
+            return bounded(value), one
+        if isinstance(value, sp.Pow):
+            numerator, denominator = fraction(value.base)
+            exponent = int(value.exp)
+            if exponent < 0:
+                # The base is nonzero iff its numerator is nonzero, provided
+                # its own divisors (collected recursively first) are nonzero.
+                divisors[numerator] = None
+                numerator, denominator = denominator, numerator
+            return power(numerator, abs(exponent)), power(denominator, abs(exponent))
+        numerator, denominator = (
+            (bounded(sp.S.Zero), one) if isinstance(value, sp.Add) else (one, one)
+        )
+        for argument in value.args:
+            next_numerator, next_denominator = fraction(cast(sp.Expr, argument))
+            if isinstance(value, sp.Mul):
+                numerator = multiply(numerator, next_numerator)
+                denominator = multiply(denominator, next_denominator)
+            elif denominator == next_denominator:
+                numerator = bounded((numerator + next_numerator).as_expr())
+            else:
+                numerator = bounded(
+                    (
+                        multiply(numerator, next_denominator)
+                        + multiply(next_numerator, denominator)
+                    ).as_expr()
+                )
+                denominator = multiply(denominator, next_denominator)
+        return numerator, denominator
+
+    try:
+        numerator, denominator = fraction(expr)
+        # Divisor proofs use only the original polynomial variables. A power
+        # in a divisor requires the existing powered domain proof instead.
+        if any(poly.free_symbols - set(variables) for poly in (*divisors, denominator)):
+            return None
+        restored = _replace_preserving_structure(
+            numerator.as_expr(), {symbol: power for power, symbol in powers.items()}
+        )
+        if not powers.keys() <= restored.atoms(sp.Pow):
+            return None  # Cancellation must not erase a power's domain.
+        normalized = _residual(
+            restored,
+            variables,
+            max_total_degree=max_total_degree,
+            max_terms=max_terms,
+            max_coefficient_bits=max_coefficient_bits,
+        )
+    except _ImplicitInputError:
+        # A fraction that cannot fit this stricter intermediate envelope may
+        # still fit the existing powered-expression envelope.
+        return None
+    # Temporary power placeholders must not affect polynomial identity when
+    # the reference and candidate contribute the same original divisor.
+    return (
+        normalized,
+        sp.Poly(denominator.as_expr(), *variables, domain=sp.QQ),
+        tuple(
+            sp.Poly(divisor.as_expr(), *variables, domain=sp.QQ) for divisor in divisors
+        ),
+    )
+
+
+def _normalize_rational_residuals(
+    residuals: tuple[sp.Poly | sp.Expr, ...],
+    variables: tuple[sp.Symbol, ...],
+    region: Boolean,
+    region_polys: tuple[sp.Poly, ...],
+    authored_condition_atoms: int,
+    *,
+    deadline: float,
+    max_total_degree: int,
+    max_terms: int,
+    max_coefficient_bits: int,
+) -> _RationalNormalization:
+    """Clear rational residuals only after one exact original-divisor proof."""
+    normalized: list[sp.Poly | sp.Expr] = []
+    divisors: dict[sp.Poly, None] = {}
+    for residual in residuals:
+        fraction = (
+            None
+            if isinstance(residual, sp.Poly)
+            else _rational_polynomials(
+                residual,
+                variables,
+                max_total_degree=max_total_degree,
+                max_terms=max_terms,
+                max_coefficient_bits=max_coefficient_bits,
+            )
+        )
+        if fraction is None:
+            normalized.append(residual)
+        else:
+            numerator, _denominator, original_divisors = fraction
+            normalized.append(numerator)
+            divisors.update(dict.fromkeys(original_divisors))
+    if not divisors:
+        return _RationalNormalization(residuals)
+
+    eligible, reason = _cad_polynomials_eligible(
+        (*divisors, *region_polys), authored_condition_atoms, len(variables)
+    )
+    if not eligible:
+        return _RationalNormalization(
+            residuals, _PoweredCadDecision(domain_valid=False, reason=reason)
+        )
+    remaining = deadline - _monotonic()
+    run = (
+        _CadRunResult(timed_out=True, reason="cad-timeout")
+        if remaining <= 0
+        else _run_cad(
+            (
+                (
+                    sp.Implies(
+                        region,
+                        sp.And(
+                            *(
+                                cast(Boolean, sp.Ne(poly.as_expr(), 0))
+                                for poly in divisors
+                            )
+                        ),
+                    ),
+                    (("forall", variables),),
+                ),
+            ),
+            timeout_seconds=remaining,
+        )
+    )
+    if not run.results or run.results[0] is not True:
+        return _RationalNormalization(
+            residuals,
+            _PoweredCadDecision(
+                domain_valid=False,
+                timed_out=run.timed_out,
+                reason="cad-domain-invalid" if run.results else run.reason,
+            ),
+        )
+    return _RationalNormalization(tuple(normalized))
+
+
 def validate_implicit_polynomial_input(
     lens: SympyQuestion,
     *,
@@ -515,8 +851,8 @@ def validate_implicit_polynomial_input(
     """
     if lens.format_error is not None:
         return False
-    submitted = lens.submitted_answer
-    if submitted is None:
+    submitted = lens.data["submitted_answers"].get(lens.answers_name)
+    if submitted is None or submitted == "":
         return False
 
     variables = _variables(lens.variables)
@@ -526,10 +862,8 @@ def validate_implicit_polynomial_input(
             raise _ImplicitInputError(
                 f"at most {variable_limit} variables are supported"
             )
-        if not isinstance(submitted, sp.Expr):
-            raise _ImplicitInputError("the answer must be an expression")
         _polynomial(
-            submitted,
+            cast(ExprInput, submitted),
             variables,
             max_total_degree=min(max_total_degree, _CAD_MAX_TOTAL_DEGREE),
             max_terms=min(max_terms, _CAD_MAX_TERMS_PER_POLYNOMIAL),
@@ -779,8 +1113,11 @@ def validate_implicit_expression_input(
     max_terms: int = _CAD_MAX_TERMS_PER_POLYNOMIAL,
     max_coefficient_bits: int = _CAD_MAX_COEFFICIENT_BITS,
 ) -> bool:
-    """Validate a bounded polynomial or exact powered-expression submission.
+    """Validate a bounded polynomial, rational, or powered-expression submission.
 
+    Rational residuals can use polynomial numerators after an exact proof that
+    every original divisor is nonzero throughout the supplied region. This
+    normalization preserves the stored submitted answer.
     Powered expressions are normally accepted only when CAD proves that they
     are real and defined everywhere in the supplied region. This helper is
     intended for a PrairieLearn ``parse(data)`` function; deterministically
@@ -790,10 +1127,15 @@ def validate_implicit_expression_input(
     the student.
     """
     has_format_error = lens.format_error is not None
-    submitted = None if has_format_error else lens.submitted_answer
+    submitted = (
+        None
+        if has_format_error
+        else lens.data["submitted_answers"].get(lens.answers_name)
+    )
 
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
+    deadline = _monotonic() + timeout_seconds
     variables = _variables(lens.variables)
     variable_limit = min(max_variables, _CAD_MAX_VARIABLES)
     if len(variables) > variable_limit:
@@ -810,15 +1152,12 @@ def validate_implicit_expression_input(
     domain_condition = _domain_condition(normalized_domains)
     domain_polys = _condition_polynomials(domain_condition, variables)
     authored_condition_atoms = len(base_condition.atoms(Relational))
-    if has_format_error or submitted is None:
+    if has_format_error or submitted is None or submitted == "":
         return False
 
     try:
-        if not isinstance(submitted, sp.Expr):
-            raise _ImplicitInputError("the answer must be an expression")
-
         residual = _residual(
-            submitted,
+            cast(ExprInput, submitted),
             variables,
             max_total_degree=total_degree_limit,
             max_terms=term_limit,
@@ -839,6 +1178,32 @@ def validate_implicit_expression_input(
             )
 
         region = sp.And(base_condition, domain_condition)
+        normalization = _normalize_rational_residuals(
+            (residual,),
+            variables,
+            region,
+            (*condition_polys, *domain_polys),
+            authored_condition_atoms,
+            deadline=deadline,
+            max_total_degree=total_degree_limit,
+            max_terms=term_limit,
+            max_coefficient_bits=coefficient_limit,
+        )
+        if normalization.failure is not None:
+            decision = normalization.failure
+        else:
+            (residual,) = normalization.residuals
+            if isinstance(residual, sp.Poly):
+                return True
+            decision = None
+        if decision is not None:
+            if decision.timed_out or (decision.reason or "").startswith("cad-error:"):
+                return True
+            detail = decision.reason or "cad-domain-unproved"
+            raise _ImplicitInputError(
+                "could not prove that all divisors are nonzero "
+                f"throughout the comparison region ({detail})"
+            )
         zero_relation = cast(Boolean, sp.Eq(residual, 0, evaluate=False))
         problem = _abstract_powered_formula(
             zero_relation,
@@ -858,12 +1223,19 @@ def validate_implicit_expression_input(
                 f"the powered expression exceeds the CAD envelope ({reason})"
             )
         if region is not sp.false:
-            decision = _powered_cad_decide(
-                problem,
-                variables,
-                region,
-                prove_equivalence=False,
-                timeout_seconds=timeout_seconds,
+            remaining = deadline - _monotonic()
+            decision = (
+                _PoweredCadDecision(
+                    domain_valid=False, timed_out=True, reason="cad-timeout"
+                )
+                if remaining <= 0
+                else _powered_cad_decide(
+                    problem,
+                    variables,
+                    region,
+                    prove_equivalence=False,
+                    timeout_seconds=remaining,
+                )
             )
             if not decision.domain_valid:
                 if decision.timed_out or (decision.reason or "").startswith(
@@ -975,7 +1347,7 @@ def _point_is_zero(
     remaining = (
         timeout_seconds
         if deadline is None
-        else min(timeout_seconds, deadline - time.monotonic())
+        else min(timeout_seconds, deadline - _monotonic())
     )
     if remaining <= 0:
         return None
@@ -1007,7 +1379,9 @@ def _normalize_witness_point(
         if isinstance(raw_value, sp.Set):
             value = _sample_witness_coordinate(raw_value, rng)
         else:
-            value = _implicit_input_expr(raw_value, context="witness coordinate")
+            value = _fold_rational_constants(
+                _implicit_input_expr(raw_value, context="witness coordinate")
+            )
         if value.free_symbols:
             raise _ImplicitInputError("witness coordinates must be constant")
         if value.has(sp.Float):
@@ -1538,7 +1912,7 @@ def _check_powered_equivalence(
         )
 
     prove_equivalence = strategy in ("auto", "cad") and not structurally_equal
-    remaining = deadline - time.monotonic()
+    remaining = deadline - _monotonic()
     decision = (
         _PoweredCadDecision(
             domain_valid=False,
@@ -1600,8 +1974,8 @@ def _check_powered_equivalence(
 
 
 def check_implicit_equivalence(
-    reference: ExprInput,
-    candidate: ExprInput | SympyQuestion,
+    reference: ExprInput | str,
+    candidate: ExprInput | str | SympyQuestion,
     *,
     variables: OneOrMore[Variable],
     condition: sp.Basic | bool = True,
@@ -1625,6 +1999,9 @@ def check_implicit_equivalence(
     rational powers. Powered residuals use SymPy's principal-real semantics and
     must be real and defined throughout the comparison region. Region relations
     remain polynomial.
+    Bounded rational residuals use polynomial numerators after an exact proof
+    that all original divisors are nonzero in the region. This proof shares the
+    comparison timeout budget and is skipped by the ``canonical`` strategy.
     Every generated polynomial has degree at most four, at most 30 terms, and
     64-bit coefficients. CAD is additionally limited to three original plus
     generated variables, four authored region relations, and 60 terms overall.
@@ -1655,6 +2032,7 @@ def check_implicit_equivalence(
             f"slices_per_variable must be between 1 and {_MAX_SLICES_PER_VARIABLE}"
         )
 
+    deadline = _monotonic() + timeout_seconds
     symbols = _variables(variables)
     reference_residual = _residual(
         reference,
@@ -1672,11 +2050,11 @@ def check_implicit_equivalence(
     authored_condition_atoms = len(base_condition.atoms(Relational))
 
     candidate_value = (
-        candidate.submitted_answer
+        candidate.data["submitted_answers"].get(candidate.answers_name)
         if isinstance(candidate, SympyQuestion)
         else candidate
     )
-    if candidate_value is None:
+    if candidate_value is None or candidate_value == "":
         _check_authored_witnesses(
             reference_residual,
             None,
@@ -1686,7 +2064,7 @@ def check_implicit_equivalence(
             witnesses or ImplicitWitnesses(),
             seed=seed,
             timeout_seconds=timeout_seconds,
-            deadline=time.monotonic() + timeout_seconds,
+            deadline=deadline,
         )
         return _result(
             "inconclusive",
@@ -1704,7 +2082,6 @@ def check_implicit_equivalence(
     )
 
     witness_spec = witnesses or ImplicitWitnesses()
-    deadline = time.monotonic() + timeout_seconds
     authored = _check_authored_witnesses(
         reference_residual,
         candidate_residual,
@@ -1729,6 +2106,31 @@ def check_implicit_equivalence(
         return _result(
             "equivalent", exact=True, method="canonical", reason="empty-region"
         )
+
+    # Canonical-only requests retain the documented powered-expression
+    # contract: they never run a CAD domain proof, even for integer powers.
+    if strategy != "canonical":
+        normalization = _normalize_rational_residuals(
+            (reference_residual, candidate_residual),
+            symbols,
+            region,
+            (*condition_polys, *domain_polys),
+            authored_condition_atoms,
+            deadline=deadline,
+            max_total_degree=_CAD_MAX_TOTAL_DEGREE,
+            max_terms=_CAD_MAX_TERMS_PER_POLYNOMIAL,
+            max_coefficient_bits=_CAD_MAX_COEFFICIENT_BITS,
+        )
+        if normalization.failure is not None:
+            return _result(
+                "inconclusive",
+                exact=False,
+                method="cad",
+                accepted=False,
+                timed_out=normalization.failure.timed_out,
+                reason=normalization.failure.reason,
+            )
+        reference_residual, candidate_residual = normalization.residuals
 
     if not isinstance(reference_residual, sp.Poly) or not isinstance(
         candidate_residual, sp.Poly
@@ -1824,7 +2226,7 @@ def check_implicit_equivalence(
             len(symbols),
         )
         if eligible:
-            remaining = deadline - time.monotonic()
+            remaining = deadline - _monotonic()
             if remaining <= 0:
                 cad_reason = "cad-timeout"
                 cad_timed_out = True

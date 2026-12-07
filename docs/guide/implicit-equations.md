@@ -43,8 +43,9 @@ The exact CAD tier additionally accepts at most three original plus generated
 variables, four authored region relations, and 60 terms across the complete
 request. Each distinct abstracted power expression introduces one generated
 variable; an identical expression shared by the residuals is reused.
-Different negative exponents of the same base are distinct expressions, so
-`x**-1` and `x**-2`, for example, introduce two generated variables.
+When power abstraction is needed, different negative exponents of the same base
+are distinct expressions, so `x**-1` and `x**-2`, for example, introduce two
+generated variables.
 Requests that are individually valid but exceed this combined CAD envelope
 return an inconclusive verdict instead of raising an input error.
 
@@ -73,11 +74,58 @@ require only a nonzero base, so `x**-1` is supported where `sp.Ne(x, 0)`,
 including negative values of `x`. These powers are only supported in residuals;
 region conditions remain polynomial and interval endpoints remain rational.
 
+For bounded rational residuals built from integer powers, the checker first
+tries guarded denominator clearing on **both** residuals. It collects every
+original divisor, including those inside nested reciprocals, and uses an exact
+polynomial CAD proof that all are nonzero throughout `condition` and `domains`.
+Only then can it compare the polynomial numerators without auxiliary variables:
+
+```python
+x, y, c = sp.symbols("x y c", real=True)
+result = check_implicit_equivalence(
+    y + 5 - c * x**2,
+    (y + 5) / x**2 - c,
+    variables=(x, y, c),
+    condition=sp.Ne(x, 0),
+)
+
+assert result.accepted and result.exact
+assert result.method == "canonical"
+```
+
+Here `c` remains a comparison variable. The same normalization is used by
+`validate_implicit_expression_input`. Original residual limits still apply,
+and all intermediate numerators, denominators, and divisor polynomials must
+also fit the polynomial limits. Degree guards run before multiplication or
+power expansion. If fraction construction cannot fit these bounds, the
+expression retains the existing powered path and its limits. Divisor proofs
+respect the CAD envelope and share the operation's timeout budget with the
+subsequent comparison. A false or inconclusive divisor proof never permits
+clearing, including when heuristic witness acceptance is enabled.
+Mixed expressions can clear polynomial divisors while retaining their original
+noninteger powers and the corresponding domain proofs.
+
 Definedness is proved for the expression structure that reaches the checker.
 SymPy can cancel factors while constructing an expression, so a pole removed
 before validation cannot be recovered. When preserving such a pole matters,
 construct the relevant `Mul`, `Add`, and `Pow` nodes with `evaluate=False`
-before passing the expression to the checker.
+before passing the expression to the checker. The implicit APIs read strings
+and symbolic JSON without evaluating variable-dependent arithmetic, so an
+intact serialized `1/(1/x)` still requires `x != 0`. Use
+`parse_symbolic_decimals(..., simplify_expression=False)` when earlier decimal
+parsing must also preserve this structure.
+
+Exact constant arithmetic is folded before polynomial validation, so constant
+radicals such as `sqrt(4)` do not need auxiliary variables. Large constants may
+cancel (for example, `y-x+2^70-2^70` or `y-10^20*x/10^20`); the resulting
+polynomial must still satisfy the 64-bit coefficient limit. Constant arithmetic
+has a 12,800-bit working size, checked before raising constants to large powers.
+Exact rational roots are extracted with integer arithmetic; a root of degree
+`q` permits at most `64*q` bits in its base's numerator and denominator. These
+guards also apply to witness coordinates. Exact constant powers such as
+`9^(5/2)` fold to their rational values before polynomial degree validation.
+Exact rational witness coordinates are normalized as well: `"1/2"` and
+`"2/4"` identify the same point for witness-count requirements.
 
 Decimals are not silently rationalized. If a question permits decimal input,
 run `parse_symbolic_decimals` first and then validate the resulting exact
@@ -131,8 +179,9 @@ correct answer is an authoring error and raises `TypeError`.
 
 Parse and grade are independent executions: the parse helper stores only the
 ordinary parsed answer or format error, and grading repeats the powered-domain
-proof using the supplied region. No proof state is stored in `data` or assumed
-to survive between phases. The lower-level `check_implicit_equivalence` also
+or divisor proof using the supplied region. Successful validation preserves the
+submitted expression's stored representation. No proof state is stored in
+`data` or assumed to survive between phases. The lower-level `check_implicit_equivalence` also
 accepts a lens as its candidate when callers need a read-only check without
 score mutation.
 
@@ -155,7 +204,8 @@ modifying the submission.
 The default `strategy="auto"` is tiered:
 
 1. For polynomial residuals, normalize square-free factors. This exactly proves common cases
-   such as scalar multiples and repeated factors.
+   such as scalar multiples and repeated factors. Guarded rational residuals
+   enter this tier after the exact divisor proof described above.
 2. Compare exact roots on randomly sampled univariate slices. A mismatch is an
    exact counterexample; in one variable, a complete root comparison is an
    exact decision. Pass `seed` for reproducible slice selection.
@@ -169,6 +219,9 @@ the two residual expressions are structurally identical: structural equality
 does not prove that the expression is defined throughout the region. Such a
 request returns `verdict="inconclusive"` with
 `reason="powered-expression-requires-cad"`.
+This strategy also skips guarded denominator clearing, which requires a CAD
+domain proof. The `auto`, `cad`, and `witness` strategies permit that proof;
+after successful clearing they follow their ordinary polynomial contracts.
 
 A CAD timeout, unsupported CAD region, or backend failure returns
 `verdict="inconclusive"` and `accepted=False`. This is the safe default for
