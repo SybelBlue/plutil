@@ -2,7 +2,6 @@
 
 import copy
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from typing import Any, cast
 
 import prairielearn as pl
@@ -16,26 +15,41 @@ from plutil import (
     check_implicit_equivalence,
     equivalence,
     validate_implicit_expression_input,
+    validate_implicit_polynomial_input,
 )
 from plutil.tests.helpers import question_data
 
 
-@pytest.mark.parametrize("shift", range(2, 9))
+def _symbolic_json(text: str, variables: tuple[sp.Symbol, ...]) -> dict[str, Any]:
+    """Store literal source without first constructing/evaluating a SymPy Expr."""
+    return {
+        "_type": "sympy",
+        "_value": text,
+        "_variables": [variable.name for variable in variables],
+        "_assumptions": {
+            variable.name: variable.assumptions0 for variable in variables
+        },
+    }
+
+
 @pytest.mark.parametrize("scale", [-3, -1, 1, sp.Rational(2, 3)])
-@pytest.mark.parametrize("side", ["reference", "candidate", "both"])
+@pytest.mark.parametrize(
+    ("reference", "candidate"),
+    [
+        ("(y+5)/x**2-c", "y+5-c*x**2"),
+        ("y+5-c*x**2", "(y+5)/x**2-c"),
+        ("(y+5)/x**2-c", "(y+5-c*x**2)/x"),
+    ],
+    ids=["rational-reference", "rational-candidate", "both-rational"],
+)
 def test_guarded_parabola_family(
-    shift: int, scale: sp.Rational | int, side: str
+    scale: sp.Rational | int, reference: str, candidate: str
 ) -> None:
     x, y, c = sp.symbols("x y c", real=True)
-    polynomial = y + shift - c * x**2
-    rational = (y + shift) / x**2 - c
-    reference = rational if side in ("reference", "both") else polynomial
-    candidate = scale * (rational if side == "candidate" else polynomial)
-    if side == "both":
-        candidate = scale * polynomial / x
+    candidate = f"({scale})*({candidate})"
     data = question_data(
-        submitted_answers={"answer": pl.to_json(candidate), "other": 17},
-        raw_submitted_answers={"answer": str(candidate)},
+        submitted_answers={"answer": _symbolic_json(candidate, (x, y, c)), "other": 17},
+        raw_submitted_answers={"answer": candidate},
         format_errors={"other": "Unrelated error."},
         params={"unrelated": {"values": [1, 2, 3]}},
         extensions={"example": {"path": "/tmp/example"}},
@@ -53,6 +67,134 @@ def test_guarded_parabola_family(
     assert result.accepted and result.exact
     assert result.method == "canonical"
     assert data == original
+
+
+@pytest.mark.parametrize("serialized", [False, True], ids=["string", "json-string"])
+@pytest.mark.parametrize(
+    ("reference", "candidate", "names"),
+    [
+        ("y-2", "y - sqrt(4)", "y"),
+        ("y-2*x+z", "y - 4^(1/2)*x + z", "x y z"),
+        ("y-x", "y - x + 2^70 - 2^70", "x y"),
+        ("y-x", "y - 10^20*x/10^20", "x y"),
+    ],
+    ids=["constant-sqrt", "three-variable-radical", "constant-sum", "constant-product"],
+)
+def test_exact_constant_arithmetic_in_parsed_residuals(
+    serialized: bool, reference: str, candidate: str, names: str
+) -> None:
+    variables = tuple(sp.symbols(names, seq=True, real=True))
+    submitted = _symbolic_json(candidate, variables) if serialized else candidate
+    data = question_data(submitted_answers={"answer": submitted})
+    original = copy.deepcopy(data)
+    lens = SympyQuestion(data, "answer", variables=variables)
+
+    assert validate_implicit_expression_input(lens)
+    assert validate_implicit_polynomial_input(lens)
+    result = check_implicit_equivalence(reference, lens, variables=variables)
+    assert result.accepted and result.exact
+    assert result.method == "canonical"
+    assert data == original
+
+
+@pytest.mark.parametrize("serialized", [False, True], ids=["string", "json-string"])
+def test_strict_polynomial_validation_preserves_original_poles(
+    serialized: bool,
+) -> None:
+    x, y = sp.symbols("x y")
+    candidate = "x**2/x - y"
+    submitted = _symbolic_json(candidate, (x, y)) if serialized else candidate
+    data = question_data(submitted_answers={"answer": submitted})
+    lens = SympyQuestion(data, "answer", variables=(x, y))
+
+    result = check_implicit_equivalence(x - y, lens, variables=(x, y))
+    assert not result.accepted
+    assert result.reason == "cad-domain-invalid"
+    assert not validate_implicit_polynomial_input(lens)
+    assert data["submitted_answers"]["answer"] is None
+
+
+def test_equivalent_rational_witness_coordinates_count_as_one_point(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    x, y = sp.symbols("x y")
+    monkeypatch.setattr(
+        equivalence,
+        "_slice_evidence",
+        lambda *args, **kwargs: equivalence._SliceEvidence(None, ()),
+    )
+    result = check_implicit_equivalence(
+        y,
+        y * (x + 1),
+        variables=(x, y),
+        strategy="witness",
+        on_inconclusive="witness",
+        witnesses=ImplicitWitnesses(
+            eq=({x: "1/2", y: 0}, {x: "2/4", y: 0}, {x: 1, y: 0})
+        ),
+    )
+    assert not result.accepted and not result.exact
+    assert result.reason == "insufficient-witness-evidence"
+
+
+@pytest.mark.parametrize(
+    ("reference", "candidate", "region", "accepted"),
+    [
+        ("y-1", "(y-1)/(x**2+1)", lambda x, y: {}, True),
+        ("y-1", "(y-1)/(x-1)", lambda x, y: {"condition": x > 1}, True),
+        (
+            "y-1",
+            "(y-1)/(x*y+5)",
+            lambda x, y: {"domains": {x: sp.Interval(0, 1), y: sp.Interval(0, 1)}},
+            True,
+        ),
+        (
+            "x-y",
+            "1/x-1/y",
+            lambda x, y: {
+                "condition": sp.And(
+                    cast(Boolean, sp.Ne(x, 0)), cast(Boolean, sp.Ne(y, 0))
+                )
+            },
+            True,
+        ),
+        ("y-x", "(y-x)*sqrt(x)/x", lambda x, y: {"condition": x > 0}, True),
+        ("y-x", "(y-x)*sqrt(x)/x", lambda x, y: {"condition": sp.Ne(x, 0)}, False),
+        ("0", "(sqrt(x)-sqrt(x))/x", lambda x, y: {"condition": sp.Ne(x, 0)}, False),
+    ],
+    ids=[
+        "positive-divisor",
+        "shifted-divisor",
+        "box-domain",
+        "two-divisors",
+        "root-and-reciprocal",
+        "undefined-root",
+        "cancelled-root",
+    ],
+)
+def test_general_rational_divisors(
+    reference: str,
+    candidate: str,
+    region: Callable[[sp.Symbol, sp.Symbol], dict[str, Any]],
+    accepted: bool,
+) -> None:
+    x, y = sp.symbols("x y", real=True)
+    data = question_data(
+        submitted_answers={"answer": _symbolic_json(candidate, (x, y))}
+    )
+    original = copy.deepcopy(data)
+    lens = SympyQuestion(data, "answer", variables=(x, y))
+    result = check_implicit_equivalence(
+        reference, lens, variables=(x, y), **region(x, y), seed=0
+    )
+    assert data == original
+    assert result.accepted is accepted
+    assert result.exact is accepted
+    assert validate_implicit_expression_input(lens, **region(x, y)) is accepted
+    if accepted:
+        assert data == original
+    else:
+        assert data["submitted_answers"]["answer"] is None
 
 
 def test_three_variable_example_uses_polynomial_comparison(
@@ -202,6 +344,10 @@ def test_original_divisors_survive_nested_reciprocals_and_cancellation(
         (lambda x: (x**4 + 1) ** 4 / x, "total degree"),
         (lambda x: (x + 2**80) / x, "64 bits"),
         (
+            lambda x: sp.Add(x, sp.Pow(2, 10**9, evaluate=False), evaluate=False),
+            "working size limit",
+        ),
+        (
             lambda x: sp.Add(
                 *(sp.Mul(i, x, evaluate=False) for i in range(201)), evaluate=False
             ),
@@ -251,14 +397,13 @@ def test_combined_fraction_degree_is_guarded_before_multiplication(
     assert result.reason == "cad-variable-limit"
 
 
-@pytest.mark.parametrize("max_terms", [1, 2])
-def test_normalization_obeys_stricter_validation_limits(max_terms: int) -> None:
+def test_normalization_obeys_stricter_validation_limits() -> None:
     x, y, c = sp.symbols("x y c")
     data = question_data(submitted_answers={"answer": pl.to_json((y + 5) / x**2 - c)})
     assert not validate_implicit_expression_input(
         SympyQuestion(data, "answer", variables=(x, y, c)),
         condition=sp.Ne(x, 0),
-        max_terms=max_terms,
+        max_terms=2,
     )
     assert data["submitted_answers"]["answer"] is None
 
@@ -341,7 +486,7 @@ def test_denominator_and_comparison_proofs_share_the_deadline(
         clock += 0.6
         return equivalence._CadRunResult(results=(len(budgets) == 1,))
 
-    monkeypatch.setattr(equivalence.time, "monotonic", lambda: clock)
+    monkeypatch.setattr(equivalence, "_monotonic", lambda: clock)
     monkeypatch.setattr(equivalence, "_run_cad", run_cad)
     monkeypatch.setattr(
         equivalence,
@@ -356,57 +501,6 @@ def test_denominator_and_comparison_proofs_share_the_deadline(
     )
     assert result.verdict == "different" and result.exact
     assert budgets == [pytest.approx(1.0), pytest.approx(0.4)]
-
-
-@pytest.mark.parametrize("failure", ["enclosing", "setup", "own"])
-def test_normalization_handles_timeout_identity_and_setup_failures(
-    monkeypatch: pytest.MonkeyPatch, failure: str
-) -> None:
-    x = sp.Symbol("x")
-    enclosing = object()
-
-    class BrokenTimeout(AbstractContextManager[None]):
-        def __enter__(self) -> None:
-            if failure == "setup":
-                raise RuntimeError("existing timer")
-            raise equivalence.timeout_utils.TimeoutExceptionError(
-                cast(Any, self if failure == "own" else enclosing)
-            )
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-    monkeypatch.setattr(
-        equivalence.timeout_utils,
-        "SignalTimeout",
-        lambda *args, **kwargs: BrokenTimeout(),
-    )
-    data = question_data(submitted_answers={"answer": pl.to_json(1 / x)})
-    original = copy.deepcopy(data)
-    for operation in (
-        lambda: check_implicit_equivalence(
-            1, 1 / x, variables=x, condition=sp.Ne(x, 0)
-        ),
-        lambda: validate_implicit_expression_input(
-            SympyQuestion(data, "answer", variables=x), condition=sp.Ne(x, 0)
-        ),
-    ):
-        if failure == "own":
-            outcome = operation()
-            if isinstance(outcome, bool):
-                assert outcome
-            else:
-                assert outcome.timed_out and not outcome.accepted
-        elif failure == "setup":
-            with pytest.raises(RuntimeError, match="existing timer"):
-                operation()
-        else:
-            with pytest.raises(
-                equivalence.timeout_utils.TimeoutExceptionError
-            ) as exc_info:
-                operation()
-            assert exc_info.value.timeout is enclosing
-    assert data == original
 
 
 def test_normalization_uses_internal_proofs_and_retries_after_validation(

@@ -102,6 +102,8 @@ expression retains the existing powered path and its limits. Divisor proofs
 respect the CAD envelope and share the operation's timeout budget with the
 subsequent comparison. A false or inconclusive divisor proof never permits
 clearing, including when heuristic witness acceptance is enabled.
+Mixed expressions can clear polynomial divisors while retaining their original
+noninteger powers and the corresponding domain proofs.
 
 Definedness is proved for the expression structure that reaches the checker.
 SymPy can cancel factors while constructing an expression, so a pole removed
@@ -112,6 +114,14 @@ and symbolic JSON without evaluating variable-dependent arithmetic, so an
 intact serialized `1/(1/x)` still requires `x != 0`. Use
 `parse_symbolic_decimals(..., simplify_expression=False)` when earlier decimal
 parsing must also preserve this structure.
+
+Exact constant arithmetic is folded before polynomial validation, so constant
+radicals such as `sqrt(4)` do not need auxiliary variables. Large constants may
+cancel (for example, `y-x+2^70-2^70` or `y-10^20*x/10^20`); the resulting
+polynomial must still satisfy the 64-bit coefficient limit. Constant arithmetic
+has a separate bounded working size, checked before raising constants to large
+powers. Exact rational witness coordinates are normalized as well: `"1/2"` and
+`"2/4"` identify the same point for witness-count requirements.
 
 Decimals are not silently rationalized. If a question permits decimal input,
 run `parse_symbolic_decimals` first and then validate the resulting exact

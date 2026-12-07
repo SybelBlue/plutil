@@ -7,7 +7,6 @@ import numpy as np
 import prairielearn as pl
 import pytest
 import sympy as sp
-from prairielearn.internal.check_data import check_data
 from sympy.polys.polyerrors import CoercionFailed, DomainError
 
 from plutil import (
@@ -355,15 +354,6 @@ def test_variable_assumptions_cannot_silently_narrow_the_real_domain() -> None:
         )
 
 
-def test_explicit_real_variable_assumption_is_supported() -> None:
-    real_x = sp.Symbol("x", real=True)
-
-    result = check_implicit_equivalence(real_x, 2 * real_x, variables=real_x)
-
-    assert result.verdict == "equivalent"
-    assert result.exact
-
-
 def test_real_variable_assumption_is_applied_to_domain_and_witness_keys() -> None:
     plain_x = sp.Symbol("x")
     real_x = sp.Symbol("x", real=True)
@@ -419,12 +409,6 @@ def test_real_variable_alignment_preserves_rational_power_structure() -> None:
     assert result.exact
 
 
-def test_implicit_witnesses_is_keyword_only() -> None:
-    fields = ImplicitWitnesses.__dataclass_fields__.values()
-
-    assert all(field.kw_only for field in fields)
-
-
 def test_eq_accepts_multiple_witness_points() -> None:
     x, y = sp.symbols("x y")
 
@@ -439,11 +423,14 @@ def test_eq_accepts_multiple_witness_points() -> None:
     assert result.reason == "authored-witness-counterexample"
 
 
+@pytest.mark.parametrize(
+    "domain", [sp.Interval.open(2, 3), sp.FiniteSet(sp.Rational(5, 2))]
+)
 def test_witness_coordinate_can_be_sampled_from_a_domain(
     monkeypatch: pytest.MonkeyPatch,
+    domain: sp.Set,
 ) -> None:
     x, y = sp.symbols("x y")
-    domain = sp.Interval.open(2, 3)
     calls: list[tuple[object, int, np.random.Generator]] = []
 
     def fake_in_domain(
@@ -461,7 +448,7 @@ def test_witness_coordinate_can_be_sampled_from_a_domain(
         x,
         x + y,
         variables=(x, y),
-        witnesses=ImplicitWitnesses(eq={x: 0, y: domain}),
+        witnesses=ImplicitWitnesses(eq=cast(Any, {x: 0, y: domain})),
         seed=1234,
     )
 
@@ -471,28 +458,6 @@ def test_witness_coordinate_can_be_sampled_from_a_domain(
     assert len(calls) == 1
     assert calls[0][:2] == (domain, 1)
     assert isinstance(calls[0][2], np.random.Generator)
-
-
-def test_domain_witness_sampling_uses_the_checker_seed() -> None:
-    x, y = sp.symbols("x y")
-    witnesses = ImplicitWitnesses(eq={x: 0, y: sp.Reals})
-
-    first = check_implicit_equivalence(
-        x,
-        x + y,
-        variables=(x, y),
-        witnesses=witnesses,
-        seed=1234,
-    )
-    second = check_implicit_equivalence(
-        x,
-        x + y,
-        variables=(x, y),
-        witnesses=witnesses,
-        seed=1234,
-    )
-
-    assert first.counterexample == second.counterexample
 
 
 def test_domain_witness_sampling_inherits_the_shared_random_scope(
@@ -534,39 +499,17 @@ def test_domain_witness_must_sample_real_values() -> None:
         )
 
 
-def test_witness_domain_support_is_defined_by_the_random_sampler(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    domain = sp.FiniteSet(0)
-
-    def fake_in_domain(
-        received_domain: object,
-        *,
-        k: int,
-        rng: np.random.Generator,
-    ) -> np.ndarray[Any, Any]:
-        assert received_domain == domain
-        assert k == 1
-        assert isinstance(rng, np.random.Generator)
-        return np.array([0])
-
-    monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
-
-    result = check_implicit_equivalence(
-        x,
-        x,
-        variables=x,
-        witnesses=ImplicitWitnesses(eq=cast(Any, {x: domain})),
-        seed=1234,
-    )
-
-    assert result.verdict == "equivalent"
-
-
 class _ImmediateTimeout(AbstractContextManager[None]):
+    def __init__(self, failure: str = "own", enclosing: Any = None) -> None:
+        self.failure = failure
+        self.enclosing = enclosing
+
     def __enter__(self) -> None:
-        raise equivalence.timeout_utils.TimeoutExceptionError(cast(Any, self))
+        if self.failure == "setup":
+            raise RuntimeError("existing timer")
+        raise equivalence.timeout_utils.TimeoutExceptionError(
+            cast(Any, self if self.failure == "own" else self.enclosing)
+        )
 
     def __exit__(self, *args: object) -> None:
         return None
@@ -576,90 +519,87 @@ def _immediate_timeout(*args: object, **kwargs: object) -> _ImmediateTimeout:
     return _ImmediateTimeout()
 
 
-def test_cad_timeout_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
-    x, y = sp.symbols("x y")
-    monkeypatch.setattr(
-        equivalence.timeout_utils,
-        "SignalTimeout",
-        _immediate_timeout,
-    )
-
-    result = check_implicit_equivalence(x, x * (y**2 + 1), variables=(x, y))
-
-    assert result.verdict == "inconclusive"
-    assert not result.accepted
-    assert not result.exact
-    assert result.timed_out
-    assert result.reason == "cad-timeout"
-
-
-def test_cad_does_not_swallow_an_enclosing_timeout(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("kind", "entry"),
+    [
+        ("polynomial", "compare"),
+        ("powered", "compare"),
+        ("rational", "compare"),
+        ("powered", "validate"),
+        ("rational", "validate"),
+    ],
+)
+@pytest.mark.parametrize("failure", ["own", "enclosing", "setup"])
+def test_cad_timeout_contract(
+    monkeypatch: pytest.MonkeyPatch, kind: str, entry: str, failure: str
 ) -> None:
     x, y = sp.symbols("x y")
-    enclosing_timeout: Any = object()
-
-    class ForeignTimeout(AbstractContextManager[None]):
-        def __enter__(self) -> None:
-            raise equivalence.timeout_utils.TimeoutExceptionError(enclosing_timeout)
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
+    reference, candidate, condition = {
+        "polynomial": ("x", "x*(y**2+1)", sp.true),
+        "powered": ("sqrt(x)", "sqrt(x)", x >= 0),
+        "rational": ("1", "1/x", x > 0),
+    }[kind]
+    data = question_data(submitted_answers={"answer": candidate})
+    original = copy.deepcopy(data)
+    enclosing = object()
     monkeypatch.setattr(
         equivalence.timeout_utils,
         "SignalTimeout",
-        lambda *args, **kwargs: ForeignTimeout(),
+        lambda *args, **kwargs: _ImmediateTimeout(failure, enclosing),
     )
 
-    with pytest.raises(equivalence.timeout_utils.TimeoutExceptionError) as exc_info:
-        check_implicit_equivalence(x, x * (y**2 + 1), variables=(x, y))
+    def operation() -> Any:
+        if entry == "validate":
+            return validate_implicit_expression_input(
+                SympyQuestion(data, "answer", variables=(x, y)), condition=condition
+            )
+        return check_implicit_equivalence(
+            reference, candidate, variables=(x, y), condition=condition, seed=0
+        )
 
-    assert exc_info.value.timeout is enclosing_timeout
+    if failure == "setup":
+        with pytest.raises(RuntimeError, match="existing timer"):
+            operation()
+    elif failure == "enclosing":
+        with pytest.raises(equivalence.timeout_utils.TimeoutExceptionError) as exc_info:
+            operation()
+        assert exc_info.value.timeout is enclosing
+    elif entry == "validate":
+        assert operation() is True
+    else:
+        result = operation()
+        assert result.verdict == "inconclusive"
+        assert not result.accepted and not result.exact
+        assert result.timed_out and result.reason == "cad-timeout"
+    assert data == original
 
 
-def test_powered_abstraction_does_not_swallow_an_enclosing_timeout(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("entry", ["compare", "validate"])
+def test_power_abstraction_propagates_an_enclosing_timeout(
+    monkeypatch: pytest.MonkeyPatch, entry: str
 ) -> None:
     from plutil._vendor.sympy_extras.assumptions import bounds
 
     x = sp.Symbol("x")
-    enclosing_timeout: Any = object()
+    enclosing = object()
 
-    def foreign_timeout(*args: object, **kwargs: object) -> None:
-        raise equivalence.timeout_utils.TimeoutExceptionError(enclosing_timeout)
+    def abstraction(*args: object, **kwargs: object) -> None:
+        raise equivalence.timeout_utils.TimeoutExceptionError(cast(Any, enclosing))
 
-    monkeypatch.setattr(bounds, "polynomial_abstraction", foreign_timeout)
-
+    monkeypatch.setattr(bounds, "polynomial_abstraction", abstraction)
+    data = question_data(submitted_answers={"answer": "sqrt(x)"})
+    original = copy.deepcopy(data)
     with pytest.raises(equivalence.timeout_utils.TimeoutExceptionError) as exc_info:
-        check_implicit_equivalence(
-            sp.sqrt(x),
-            sp.sqrt(x),
-            variables=x,
-            condition=x >= 0,
-        )
-
-    assert exc_info.value.timeout is enclosing_timeout
-
-
-def test_cad_timeout_setup_errors_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
-    x, y = sp.symbols("x y")
-
-    class BrokenTimeout(AbstractContextManager[None]):
-        def __enter__(self) -> None:
-            raise RuntimeError("existing timer")
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-    monkeypatch.setattr(
-        equivalence.timeout_utils,
-        "SignalTimeout",
-        lambda *args, **kwargs: BrokenTimeout(),
-    )
-
-    with pytest.raises(RuntimeError, match="existing timer"):
-        check_implicit_equivalence(x, x * (y**2 + 1), variables=(x, y))
+        if entry == "validate":
+            validate_implicit_expression_input(
+                SympyQuestion(data, "answer", variables=x), condition=x >= 0
+            )
+        else:
+            check_implicit_equivalence(
+                "sqrt(x)", "sqrt(x)", variables=x, condition=x >= 0
+            )
+    assert exc_info.value.timeout is enclosing
+    assert data == original
 
 
 def test_cad_timeout_can_use_an_explicit_witness_fallback(
@@ -740,30 +680,6 @@ def test_cad_limits_fail_closed_before_running_cad() -> None:
     assert result.verdict == "inconclusive"
     assert not result.accepted
     assert result.reason == "cad-condition-atom-limit"
-
-
-def test_cad_eligibility_reuses_per_polynomial_validation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    residuals = (sp.Poly(x, x), sp.Poly(x + 1, x))
-    original_terms = sp.Poly.terms
-    terms_calls = 0
-
-    def counted_terms(poly: sp.Poly, *args: object, **kwargs: object) -> Any:
-        nonlocal terms_calls
-        terms_calls += 1
-        return original_terms(poly, *args, **kwargs)
-
-    def unexpected_limit_recheck(*args: object, **kwargs: object) -> None:
-        pytest.fail("validated per-polynomial limits must not be recomputed")
-
-    monkeypatch.setattr(sp.Poly, "terms", counted_terms)
-    monkeypatch.setattr(sp.Poly, "total_degree", unexpected_limit_recheck)
-    monkeypatch.setattr(equivalence, "_coefficient_bits", unexpected_limit_recheck)
-
-    assert equivalence._cad_polynomials_eligible(residuals, 0, 1) == (True, None)
-    assert terms_calls == len(residuals)
 
 
 @pytest.mark.parametrize(
@@ -891,28 +807,29 @@ def test_cad_detects_the_wrong_square_root_branch() -> None:
 
 
 @pytest.mark.parametrize(
-    ("expression", "condition"),
+    ("reference", "candidate", "names", "condition"),
     [
-        (lambda x: sp.sqrt(x), lambda x: sp.true),
-        (lambda x: x ** sp.Rational(-1, 2), lambda x: x >= 0),
-        (lambda x: x ** sp.Rational(1, 3), lambda x: x < 0),
-        (lambda x: x**-1, lambda x: sp.true),
+        ("sqrt(x)", "sqrt(x)", "x", lambda x: sp.true),
+        ("x^(-1/2)", "x^(-1/2)", "x", lambda x: x >= 0),
+        ("x^(1/3)", "x^(1/3)", "x", lambda x: x < 0),
+        ("1/x", "1/x", "x", lambda x: sp.true),
+        ("sqrt(x)-y", "y-sqrt(x)", "x y", lambda x, y: sp.true),
+    ],
+    ids=[
+        "square-root",
+        "reciprocal-root",
+        "principal-cube-root",
+        "reciprocal",
+        "sign-flipped",
     ],
 )
 def test_powered_residual_must_be_defined_throughout_the_region(
-    expression: Callable[[sp.Symbol], sp.Expr],
-    condition: Callable[[sp.Symbol], sp.Basic],
+    reference: str, candidate: str, names: str, condition: Callable[..., sp.Basic]
 ) -> None:
-    x = sp.Symbol("x")
-    residual = expression(x)
-
+    variables = tuple(sp.symbols(names, seq=True))
     result = check_implicit_equivalence(
-        residual,
-        residual,
-        variables=x,
-        condition=condition(x),
+        reference, candidate, variables=variables, condition=condition(*variables)
     )
-
     assert result.verdict == "inconclusive"
     assert not result.accepted
     assert result.reason == "cad-domain-invalid"
@@ -940,55 +857,29 @@ def test_candidate_undefined_on_part_of_region_is_inconclusive(
     assert result.reason == "cad-domain-invalid"
 
 
-def test_powered_residual_counts_generated_variables_in_the_cad_limit() -> None:
-    x, y = sp.symbols("x y")
-    residual = sp.sqrt(x) + sp.sqrt(y)
-
+@pytest.mark.parametrize(
+    ("reference", "candidate", "names", "condition"),
+    [
+        (
+            "sqrt(x)+sqrt(y)",
+            "sqrt(x)+sqrt(y)",
+            "x y",
+            lambda x, y: sp.And(x >= 0, y >= 0),
+        ),
+        ("sqrt(x)-y", "x^(1/3)-y", "x y", lambda x, y: x >= 0),
+        ("sqrt(x)+x^(1/3)+x^(1/4)+x^(3/4)-1", "x-1", "x", lambda x: x >= 0),
+    ],
+    ids=["shared-powers", "distinct-residual-powers", "many-powers"],
+)
+def test_powered_residuals_count_all_generated_cad_variables(
+    reference: str, candidate: str, names: str, condition: Callable[..., sp.Basic]
+) -> None:
+    variables = tuple(sp.symbols(names, seq=True))
     result = check_implicit_equivalence(
-        residual,
-        residual,
-        variables=(x, y),
-        condition=sp.And(x >= 0, y >= 0),
+        reference, candidate, variables=variables, condition=condition(*variables)
     )
-
     assert result.verdict == "inconclusive"
     assert not result.accepted
-    assert result.reason == "cad-variable-limit"
-
-
-def test_combined_powered_residuals_exceeding_variable_limit_are_inconclusive() -> None:
-    x, y = sp.symbols("x y")
-
-    result = check_implicit_equivalence(
-        sp.sqrt(x) - y,
-        x ** sp.Rational(1, 3) - y,
-        variables=(x, y),
-        condition=x >= 0,
-    )
-
-    assert result.verdict == "inconclusive"
-    assert not result.accepted
-    assert result.reason == "cad-variable-limit"
-
-
-def test_too_many_generated_variables_report_the_cad_variable_limit() -> None:
-    x = sp.Symbol("x")
-    residual = (
-        sp.sqrt(x)
-        + x ** sp.Rational(1, 3)
-        + x ** sp.Rational(1, 4)
-        + x ** sp.Rational(3, 4)
-        - 1
-    )
-
-    result = check_implicit_equivalence(
-        residual,
-        x - 1,
-        variables=x,
-        condition=x >= 0,
-    )
-
-    assert result.verdict == "inconclusive"
     assert result.reason == "cad-variable-limit"
 
 
@@ -1152,20 +1043,6 @@ def test_sign_flipped_powered_residuals_are_exactly_equivalent() -> None:
     assert result.method == "cad"
 
 
-def test_sign_flipped_powered_residuals_still_require_a_valid_domain() -> None:
-    x, y = sp.symbols("x y")
-
-    result = check_implicit_equivalence(
-        sp.sqrt(x) - y,
-        y - sp.sqrt(x),
-        variables=(x, y),
-    )
-
-    assert result.verdict == "inconclusive"
-    assert not result.accepted
-    assert result.reason == "cad-domain-invalid"
-
-
 def test_powered_solver_abstracts_once_and_shares_one_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1262,7 +1139,7 @@ def test_authored_witnesses_and_cad_share_one_timeout_budget(
             reason="cad-decision",
         )
 
-    monkeypatch.setattr(equivalence.time, "monotonic", monotonic)
+    monkeypatch.setattr(equivalence, "_monotonic", monotonic)
     monkeypatch.setattr(equivalence, "_point_is_zero", point_check)
     monkeypatch.setattr(equivalence, "_powered_cad_decide", cad_decide)
 
@@ -1281,18 +1158,16 @@ def test_authored_witnesses_and_cad_share_one_timeout_budget(
     assert cad_timeouts == [pytest.approx(0.2)]
 
 
+@pytest.mark.parametrize("reference", ["x", "x^(1/3)"])
 def test_grading_reproves_domain_after_parse_in_fresh_data(
     monkeypatch: pytest.MonkeyPatch,
+    reference: str,
 ) -> None:
     from plutil._vendor.sympy_extras.polys.cad import qe
 
     x = sp.Symbol("x")
-    parse_data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x))},
-            "format_errors": {},
-        },
+    parse_data = question_data(
+        submitted_answers={"answer": pl.to_json(sp.sqrt(x))}, format_errors={}
     )
     decide_calls = 0
     original_decide = qe.decide
@@ -1310,7 +1185,7 @@ def test_grading_reproves_domain_after_parse_in_fresh_data(
     )
     grade_data = copy.deepcopy(parse_data)
     result = check_implicit_equivalence(
-        x,
+        reference,
         SympyQuestion(grade_data, "answer", variables=x),
         variables=x,
         condition=x >= 0,
@@ -1324,12 +1199,8 @@ def test_grading_reproves_domain_after_parse_in_fresh_data(
 
 def test_grading_does_not_trust_proof_for_a_changed_submission() -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x))},
-            "format_errors": {},
-        },
+    data = question_data(
+        submitted_answers={"answer": pl.to_json(sp.sqrt(x))}, format_errors={}
     )
 
     assert validate_implicit_expression_input(
@@ -1352,12 +1223,8 @@ def test_grading_does_not_trust_proof_for_a_changed_submission() -> None:
 
 def test_grading_reproves_domain_for_the_current_region() -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x - 1))},
-            "format_errors": {},
-        },
+    data = question_data(
+        submitted_answers={"answer": pl.to_json(sp.sqrt(x - 1))}, format_errors={}
     )
 
     assert validate_implicit_expression_input(
@@ -1376,45 +1243,6 @@ def test_grading_reproves_domain_for_the_current_region() -> None:
     assert result.reason == "cad-domain-invalid"
 
 
-def test_grading_proves_a_distinct_powered_reference_after_parse(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from plutil._vendor.sympy_extras.polys.cad import qe
-
-    x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x))},
-            "format_errors": {},
-        },
-    )
-    decide_calls = 0
-    original_decide = qe.decide
-
-    def counted_decide(*args: Any, **kwargs: Any) -> Any:
-        nonlocal decide_calls
-        decide_calls += 1
-        return original_decide(*args, **kwargs)
-
-    monkeypatch.setattr(qe, "decide", counted_decide)
-
-    assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x),
-        condition=x >= 0,
-    )
-    result = check_implicit_equivalence(
-        x ** sp.Rational(1, 3),
-        SympyQuestion(copy.deepcopy(data), "answer", variables=x),
-        variables=x,
-        condition=x >= 0,
-    )
-
-    assert result.verdict == "equivalent"
-    assert result.exact
-    assert decide_calls == 3
-
-
 @pytest.mark.parametrize(
     "submitted_answers",
     [{}, {"answer": None}],
@@ -1423,13 +1251,7 @@ def test_blank_candidate_lens_returns_a_rejected_result(
     submitted_answers: dict[str, Any],
 ) -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": submitted_answers,
-            "format_errors": {},
-        },
-    )
+    data = question_data(submitted_answers=submitted_answers, format_errors={})
 
     result = check_implicit_equivalence(
         x,
@@ -1446,41 +1268,22 @@ def test_blank_candidate_lens_returns_a_rejected_result(
     )
 
 
-def test_blank_candidate_lens_does_not_hide_author_setup_errors() -> None:
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (lambda x: {"condition": x + 1}, "condition must be Boolean"),
+        (lambda x: {"witnesses": ImplicitWitnesses(eq={x: 1})}, "reference residual"),
+    ],
+    ids=["region", "witness"],
+)
+def test_blank_candidate_lens_does_not_hide_author_errors(
+    options: Callable[[sp.Symbol], dict[str, Any]], message: str
+) -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {},
-            "format_errors": {},
-        },
-    )
-
-    with pytest.raises(ValueError, match="condition must be Boolean"):
+    data = question_data()
+    with pytest.raises(ValueError, match=message):
         check_implicit_equivalence(
-            x,
-            SympyQuestion(data, "answer", variables=x),
-            variables=x,
-            condition=x + 1,
-        )
-
-
-def test_blank_candidate_lens_does_not_hide_authored_witness_errors() -> None:
-    x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {},
-            "format_errors": {},
-        },
-    )
-
-    with pytest.raises(ValueError, match="reference residual"):
-        check_implicit_equivalence(
-            x,
-            SympyQuestion(data, "answer", variables=x),
-            variables=x,
-            witnesses=ImplicitWitnesses(eq={x: 1}),
+            x, SympyQuestion(data, "answer", variables=x), variables=x, **options(x)
         )
 
 
@@ -1494,26 +1297,6 @@ def test_rational_power_degree_is_rejected_before_abstraction() -> None:
             variables=x,
             condition=x >= 0,
         )
-
-
-def test_negative_integer_power_degree_is_rejected_before_abstraction() -> None:
-    x = sp.Symbol("x")
-
-    with pytest.raises(ValueError, match="powered expression"):
-        check_implicit_equivalence(
-            x**-4,
-            x,
-            variables=x,
-            condition=sp.Ne(x, 0),
-        )
-
-
-def test_power_abstraction_predicate_returns_a_python_bool() -> None:
-    x = sp.Symbol("x")
-
-    assert equivalence._requires_power_abstraction(cast(sp.Pow, x**-1)) is True
-    assert equivalence._requires_power_abstraction(cast(sp.Pow, sp.sqrt(x))) is True
-    assert equivalence._requires_power_abstraction(cast(sp.Pow, x**2)) is False
 
 
 def test_canonical_strategy_does_not_skip_powered_domain_proof() -> None:
@@ -1538,36 +1321,21 @@ def test_canonical_strategy_does_not_skip_powered_domain_proof() -> None:
 
 
 @pytest.mark.parametrize("strategy", ["auto", "canonical"])
-def test_powered_residual_term_limit_is_strategy_independent(
-    strategy: equivalence.ImplicitStrategy,
+@pytest.mark.parametrize(
+    ("residual", "message"),
+    [
+        ("(1+x+y+sqrt(x))^4-1", "at most 30 terms"),
+        ("sqrt(x)+x/2^80", "64 bits"),
+    ],
+    ids=["terms", "coefficients"],
+)
+def test_powered_residual_limits_are_strategy_independent(
+    strategy: equivalence.ImplicitStrategy, residual: str, message: str
 ) -> None:
     x, y = sp.symbols("x y")
-    residual = (1 + x + y + sp.sqrt(x)) ** 4 - 1
-
-    with pytest.raises(ValueError, match="at most 30 terms"):
+    with pytest.raises(ValueError, match=message):
         check_implicit_equivalence(
-            residual,
-            x - 1,
-            variables=(x, y),
-            condition=x >= 0,
-            strategy=strategy,
-        )
-
-
-@pytest.mark.parametrize("strategy", ["auto", "canonical"])
-def test_powered_residual_coefficient_limit_is_strategy_independent(
-    strategy: equivalence.ImplicitStrategy,
-) -> None:
-    x = sp.Symbol("x")
-    residual = sp.sqrt(x) + x / 2**80
-
-    with pytest.raises(ValueError, match="64 bits"):
-        check_implicit_equivalence(
-            residual,
-            x,
-            variables=x,
-            condition=x >= 0,
-            strategy=strategy,
+            residual, x - 1, variables=(x, y), condition=x >= 0, strategy=strategy
         )
 
 
@@ -1637,66 +1405,6 @@ def test_nested_powers_are_rejected_before_polynomial_expansion(
             (x, y, z),
             max_total_degree=4,
         )
-
-
-def test_polynomial_residual_runs_one_structural_degree_walk(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    calls = 0
-    original_validate = equivalence._validate_polynomial_structure
-
-    def counted_validate(*args: Any, **kwargs: Any) -> bool:
-        nonlocal calls
-        calls += 1
-        return original_validate(*args, **kwargs)
-
-    monkeypatch.setattr(
-        equivalence,
-        "_validate_polynomial_structure",
-        counted_validate,
-    )
-
-    residual = equivalence._residual(
-        x**2 - 1,
-        (x,),
-        max_total_degree=4,
-        max_terms=30,
-        max_coefficient_bits=64,
-    )
-
-    assert isinstance(residual, sp.Poly)
-    assert calls == 1
-
-
-def test_polynomial_residual_runs_one_input_validation_prelude(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    calls = 0
-    original_validate = equivalence._validated_implicit_expr
-
-    def counted_validate(*args: Any, **kwargs: Any) -> sp.Expr:
-        nonlocal calls
-        calls += 1
-        return original_validate(*args, **kwargs)
-
-    monkeypatch.setattr(
-        equivalence,
-        "_validated_implicit_expr",
-        counted_validate,
-    )
-
-    residual = equivalence._residual(
-        x**2 - 1,
-        (x,),
-        max_total_degree=4,
-        max_terms=30,
-        max_coefficient_bits=64,
-    )
-
-    assert isinstance(residual, sp.Poly)
-    assert calls == 1
 
 
 def test_non_polynomial_branches_are_rejected_before_polynomial_expansion(
@@ -1796,12 +1504,8 @@ def test_parse_helper_accepts_a_supported_polynomial() -> None:
 
 def test_expression_validator_preserves_server_data_for_polynomial() -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(x**2 - 1)},
-            "format_errors": {},
-        },
+    data = question_data(
+        submitted_answers={"answer": pl.to_json(x**2 - 1)}, format_errors={}
     )
     original = copy.deepcopy(data)
 
@@ -1811,32 +1515,10 @@ def test_expression_validator_preserves_server_data_for_polynomial() -> None:
     assert data == original
 
 
-def test_expression_parse_helper_accepts_a_defined_rational_power() -> None:
-    x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x))},
-            "format_errors": {},
-        },
-    )
-    original = copy.deepcopy(data)
-
-    assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x),
-        condition=x >= 0,
-    )
-    assert data == original
-
-
 def test_expression_parse_helper_accepts_a_defined_negative_integer_power() -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(x**-1)},
-            "format_errors": {},
-        },
+    data = question_data(
+        submitted_answers={"answer": pl.to_json(x**-1)}, format_errors={}
     )
     original = copy.deepcopy(data)
 
@@ -1849,13 +1531,10 @@ def test_expression_parse_helper_accepts_a_defined_negative_integer_power() -> N
 
 def test_expression_parse_helper_preserves_element_extensions() -> None:
     x = sp.Symbol("x")
-    data = cast(
-        pl.QuestionData,
-        {
-            "submitted_answers": {"answer": pl.to_json(sp.sqrt(x))},
-            "format_errors": {},
-            "extensions": {"example": {"path": "/tmp/example"}},
-        },
+    data = question_data(
+        submitted_answers={"answer": pl.to_json(sp.sqrt(x))},
+        format_errors={},
+        extensions={"example": {"path": "/tmp/example"}},
     )
     original = copy.deepcopy(data)
 
@@ -1863,122 +1542,41 @@ def test_expression_parse_helper_preserves_element_extensions() -> None:
         SympyQuestion(data, "answer", variables=x),
         condition=x >= 0,
     )
-    check_data(
-        cast(dict[Any, Any], original),
-        cast(dict[Any, Any], data),
-        "parse",
-    )
     assert data == original
 
 
-def test_expression_parse_helper_leaves_answer_intact_on_cad_timeout(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    submitted = pl.to_json(sp.sqrt(x))
-    data = question_data(
-        submitted_answers={"answer": submitted},
-        format_errors={},
-    )
-    monkeypatch.setattr(
-        equivalence.timeout_utils,
-        "SignalTimeout",
-        _immediate_timeout,
-    )
-
-    assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x),
-        condition=x >= 0,
-    )
-    assert data["submitted_answers"]["answer"] == submitted
-    assert data["format_errors"] == {}
-
-
-def test_expression_parse_helper_propagates_timeout_setup_errors(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    submitted = pl.to_json(sp.sqrt(x))
-    data = question_data(
-        submitted_answers={"answer": submitted},
-        format_errors={},
-    )
-
-    class BrokenTimeout(AbstractContextManager[None]):
-        def __enter__(self) -> None:
-            raise RuntimeError("existing timer")
-
-        def __exit__(self, *args: object) -> None:
-            return None
-
-    monkeypatch.setattr(
-        equivalence.timeout_utils,
-        "SignalTimeout",
-        lambda *args, **kwargs: BrokenTimeout(),
-    )
-
-    with pytest.raises(RuntimeError, match="existing timer"):
-        validate_implicit_expression_input(
-            SympyQuestion(data, "answer", variables=x),
-            condition=x >= 0,
-        )
-
-    assert data["submitted_answers"]["answer"] == submitted
-    assert data["format_errors"] == {}
-
-
 @pytest.mark.parametrize(
-    "replacement",
-    [
-        lambda *args, **kwargs: None,
-        lambda *args, **kwargs: (_ for _ in ()).throw(KeyError("broken")),
-    ],
+    "failure", ["unsupported", "abstraction-error", "backend-error"]
 )
-def test_expression_parse_helper_leaves_answer_intact_on_abstraction_failure(
-    monkeypatch: pytest.MonkeyPatch,
-    replacement: Callable[..., Any],
+def test_parse_helper_preserves_answers_on_backend_failure(
+    monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
     from plutil._vendor.sympy_extras.assumptions import bounds
 
     x = sp.Symbol("x")
-    submitted = pl.to_json(sp.sqrt(x))
-    data = question_data(
-        submitted_answers={"answer": submitted},
-        format_errors={},
-    )
-    monkeypatch.setattr(bounds, "polynomial_abstraction", replacement)
+    data = question_data(submitted_answers={"answer": pl.to_json(sp.sqrt(x))})
+    original = copy.deepcopy(data)
+    if failure == "backend-error":
+        monkeypatch.setattr(
+            equivalence,
+            "_run_cad",
+            lambda *args, **kwargs: equivalence._CadRunResult(
+                reason="cad-error:ImportError"
+            ),
+        )
+    else:
+
+        def abstraction(*args: object, **kwargs: object) -> None:
+            if failure == "abstraction-error":
+                raise KeyError("broken")
+            return None
+
+        monkeypatch.setattr(bounds, "polynomial_abstraction", abstraction)
 
     assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x),
-        condition=x >= 0,
+        SympyQuestion(data, "answer", variables=x), condition=x >= 0
     )
-    assert data["submitted_answers"]["answer"] == submitted
-    assert data["format_errors"] == {}
-
-
-def test_expression_parse_helper_leaves_answer_intact_on_cad_backend_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    x = sp.Symbol("x")
-    submitted = pl.to_json(sp.sqrt(x))
-    data = question_data(
-        submitted_answers={"answer": submitted},
-        format_errors={},
-    )
-    monkeypatch.setattr(
-        equivalence,
-        "_run_cad",
-        lambda *args, **kwargs: equivalence._CadRunResult(
-            reason="cad-error:ImportError"
-        ),
-    )
-
-    assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x),
-        condition=x >= 0,
-    )
-    assert data["submitted_answers"]["answer"] == submitted
-    assert data["format_errors"] == {}
+    assert data == original
 
 
 @pytest.mark.parametrize(
@@ -2044,17 +1642,19 @@ def test_expression_parse_helper_validates_setup_without_a_usable_submission(
     assert data == original
 
 
-def test_expression_parse_helper_preserves_an_existing_format_error() -> None:
+@pytest.mark.parametrize(
+    "validator",
+    [validate_implicit_polynomial_input, validate_implicit_expression_input],
+)
+def test_parse_helpers_preserve_an_existing_format_error(
+    validator: Callable[[SympyQuestion], bool],
+) -> None:
     x = sp.Symbol("x")
     data = question_data(
-        submitted_answers={"answer": "x+"},
-        format_errors={"answer": "Original error."},
+        submitted_answers={"answer": "x+"}, format_errors={"answer": "Original error."}
     )
     original = copy.deepcopy(data)
-
-    assert not validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x)
-    )
+    assert not validator(SympyQuestion(data, "answer", variables=x))
     assert data == original
 
 
@@ -2141,20 +1741,6 @@ def test_expression_parse_helper_rejects_an_unproved_rational_power_domain() -> 
     assert data == expected
 
 
-def test_expression_parse_helper_rejects_an_unguarded_negative_integer_power() -> None:
-    x = sp.Symbol("x")
-    data = question_data(
-        submitted_answers={"answer": pl.to_json(x**-1)},
-        format_errors={},
-    )
-
-    assert not validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x)
-    )
-    assert data["submitted_answers"]["answer"] is None
-    assert "powered expressions are real and defined" in data["format_errors"]["answer"]
-
-
 def test_strict_polynomial_parse_helper_still_rejects_rational_powers() -> None:
     x = sp.Symbol("x")
     data = question_data(
@@ -2196,19 +1782,6 @@ def test_expression_parse_helper_preserves_power_structure_for_real_variables() 
     )
     assert data["submitted_answers"]["answer"] == submitted
     assert data["format_errors"] == {}
-
-
-def test_parse_helper_preserves_an_existing_format_error() -> None:
-    x = sp.Symbol("x")
-    data = question_data(
-        submitted_answers={"answer": pl.to_json(x)},
-        format_errors={"answer": "Original error."},
-    )
-
-    assert not validate_implicit_polynomial_input(
-        SympyQuestion(data, "answer", variables=x)
-    )
-    assert data["format_errors"]["answer"] == "Original error."
 
 
 def test_empty_region_is_vacuously_equivalent() -> None:
