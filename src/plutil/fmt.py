@@ -233,6 +233,18 @@ def latex(
 
     if isinstance(expr, sympy.Limit):
         e, z, z0, direction = expr.args
+        if isinstance(z, sympy.Tuple) and isinstance(z0, sympy.Tuple):
+            # Multivariable limit, as built by plutil.calculus.limit; the
+            # direction SymPy stores is meaningless here.
+            return lim_latex(
+                body=require_expr(e),
+                var=z,
+                val=z0,
+                log_base=log_base,
+                reparse=reparse,
+                displaystyle=displaystyle,
+                ratio_power_style=style,
+            )
         if not isinstance(z, sympy.Symbol):
             raise TypeError(f"Expected a limit variable, got {type(z).__name__}")
         if not isinstance(direction, sympy.Symbol):
@@ -417,7 +429,7 @@ def lim_latex(
     :func:`latex`.
     """
     style = _resolve_ratio_power_style(ratio_power_style, simplifyRatioPowers)
-    direction = rf"^{{{dir}}}" if dir and dir not in ("+-", "-+") else ""
+    direction = rf"^{{{dir}}}" if dir and str(dir) not in ("+-", "-+") else ""
     var_items = _limit_sequence(var)
     val_items = _limit_sequence(val)
     if (var_items is None) != (val_items is None):

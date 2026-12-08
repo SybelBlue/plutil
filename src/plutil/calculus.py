@@ -7,7 +7,7 @@ import operator
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial, reduce
 from itertools import pairwise
-from typing import Any, Literal, Protocol, overload
+from typing import Any, Literal, Protocol, cast, overload
 from warnings import deprecated
 
 import prairielearn.sympy_utils as psu
@@ -281,6 +281,207 @@ def integrate_(
         bounds=bounds,
         known_antideriv_point=known_antideriv_point,
         evaluate=evaluate,
+    )
+
+
+type _LimitDirection = Literal["+", "-", "+-"]
+type _LimitVariables = Sequence[Variable] | sympy.Tuple
+
+
+def _limit_point(
+    var: Variable | _LimitVariables,
+    val: ExprInput | VectorInput,
+    dir: _LimitDirection | None,
+) -> tuple[tuple[Variable, ...], Vector]:
+    """Validate a limit point and return its variables and values, paired.
+
+    A scalar point returns one-element tuples. A vector point requires
+    ``var`` and ``val`` to have the same nonzero dimension and no ``dir``.
+    """
+    if isinstance(var, (str, sympy.Symbol)):
+        if _is_vector_input(val):
+            raise TypeError("`var` and `val` must both be scalars or both be vectors")
+        return (var,), (_input_to_expr(val),)
+    if not _is_vector_input(val):
+        raise TypeError("`var` and `val` must both be scalars or both be vectors")
+    variables: list[Variable] = []
+    for index, variable in enumerate(var):
+        if not isinstance(variable, (str, sympy.Symbol)):
+            raise TypeError(
+                f"var[{index}] must be a string or SymPy Symbol, "
+                f"got {type(variable).__name__}"
+            )
+        variables.append(variable)
+    values = _sympify_vector(val)
+    if not variables:
+        raise ValueError("`var` must name at least one variable")
+    if len(variables) != len(values):
+        raise ValueError(
+            "`var` and `val` must have matching dimensions "
+            f"(got {len(variables)} and {len(values)})"
+        )
+    if dir is not None:
+        raise ValueError("`dir` must be None for a multivariable limit")
+    return tuple(variables), values
+
+
+def _limit_symbol(expression: sympy.Expr, variable: Variable) -> sympy.Symbol:
+    """Resolve ``variable`` to a symbol of ``expression``, keeping assumptions."""
+    if isinstance(variable, sympy.Symbol):
+        return variable
+    return _resolve_symbol(expression, var_name(variable))
+
+
+def _scalar_limit(
+    f: sympy.Expr,
+    *,
+    var: Variable,
+    val: sympy.Expr,
+    dir: _LimitDirection | None,
+    evaluate: bool,
+) -> sympy.Expr:
+    variable = _limit_symbol(f, var)
+    point = val
+    direction = dir or "+-"
+    if not evaluate:
+        return sympy.Limit(f, variable, point, dir=direction)
+    return require_expr(sympy.limit(f, variable, point, dir=direction))
+
+
+def _limit_at(
+    f: sympy.Expr,
+    *,
+    var: tuple[Variable, ...],
+    val: Vector,
+    dir: _LimitDirection | None,
+    evaluate: bool,
+) -> sympy.Expr:
+    if len(var) == 1:
+        return _scalar_limit(f, var=var[0], val=val[0], dir=dir, evaluate=evaluate)
+    variables = tuple(_limit_symbol(f, variable) for variable in var)
+    if not evaluate:
+        return sympy.Limit(f, sympy.Tuple(*variables), sympy.Tuple(*val))
+    point = dict(zip(variables, val))
+    try:
+        return _finite_at(f, point, "f")
+    except ValueError as exc:
+        raise NotImplementedError(
+            f"Cannot evaluate the multivariable limit of {f} at {point}: only "
+            "limits at points where f is continuous are supported; pass "
+            "evaluate=False for an unevaluated limit"
+        ) from exc
+
+
+@overload
+def limit(
+    f: ExprInput,
+    *,
+    var: Variable,
+    val: ExprInput,
+    dir: _LimitDirection | None = None,
+    evaluate: bool = True,
+) -> sympy.Expr: ...
+@overload
+def limit(
+    f: ExprInput,
+    *,
+    var: _LimitVariables,
+    val: VectorInput,
+    dir: None = None,
+    evaluate: bool = True,
+) -> sympy.Expr: ...
+@overload
+def limit(
+    f: VectorInput,
+    *,
+    var: Variable,
+    val: ExprInput,
+    dir: _LimitDirection | None = None,
+    evaluate: bool = True,
+) -> Vector: ...
+@overload
+def limit(
+    f: VectorInput,
+    *,
+    var: _LimitVariables,
+    val: VectorInput,
+    dir: None = None,
+    evaluate: bool = True,
+) -> Vector: ...
+def limit(
+    f: ExprInput | VectorInput,
+    *,
+    var: Variable | _LimitVariables,
+    val: ExprInput | VectorInput,
+    dir: _LimitDirection | None = None,
+    evaluate: bool = True,
+) -> sympy.Expr | Vector:
+    """Take the limit of ``f`` as ``var`` approaches ``val``.
+
+    Arguments mirror :func:`plutil.fmt.lim_latex`. ``dir`` is ``"+"`` or
+    ``"-"`` for a one-sided limit; the default ``None`` (or ``"+-"``) takes
+    the two-sided limit.
+
+    For a multivariable limit, pass ``var`` as a sequence of variables and
+    ``val`` as a vector of the same dimension: ``var=(x, y), val=(0, 0)`` is
+    the limit as ``(x, y) -> (0, 0)``. ``dir`` must be ``None`` in that case.
+    SymPy cannot evaluate multivariable limits in general, so only limits at
+    points where ``f`` is continuous are evaluated, by substitution; the
+    unevaluated form (``evaluate=False``) is always available and renders with
+    :func:`plutil.fmt.latex`.
+
+    Vector inputs are limited componentwise and return a tuple of SymPy
+    expressions.
+
+    Set ``evaluate=False`` to return an unevaluated SymPy limit.
+
+    Raises:
+        TypeError: If exactly one of ``var`` and ``val`` is a vector.
+        ValueError: If ``var`` is empty, its dimension does not match
+            ``val``'s, a direction is given for a multivariable limit, or a
+            two-sided scalar limit does not exist because the one-sided
+            limits differ.
+        NotImplementedError: If a multivariable limit is evaluated at a point
+            where ``f`` is not finite.
+    """
+    variables, values = _limit_point(var, val, dir)
+    take = partial(_limit_at, var=variables, val=values, dir=dir, evaluate=evaluate)
+    if _is_vector_input(f):
+        return tuple(map(take, _sympify_vector(f)))
+    return take(_input_to_expr(f))
+
+
+@overload
+def limit_(
+    *,
+    var: Variable,
+    val: ExprInput,
+    dir: _LimitDirection | None = None,
+    evaluate: bool = True,
+) -> _CalculusOperation: ...
+@overload
+def limit_(
+    *,
+    var: _LimitVariables,
+    val: VectorInput,
+    dir: None = None,
+    evaluate: bool = True,
+) -> _CalculusOperation: ...
+def limit_(
+    *,
+    var: Variable | _LimitVariables,
+    val: ExprInput | VectorInput,
+    dir: _LimitDirection | None = None,
+    evaluate: bool = True,
+) -> _CalculusOperation:
+    """Return a callable that takes the limit of its argument using the given options.
+
+    The point is checked right away.
+    """
+    _limit_point(var, val, dir)
+    return cast(
+        _CalculusOperation,
+        partial(limit, var=var, val=val, dir=dir, evaluate=evaluate),  # pyright: ignore[reportCallIssue]
     )
 
 
