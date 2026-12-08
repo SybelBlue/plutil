@@ -8,6 +8,7 @@ component sequences are not treated as vectors.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import TypeIs, overload
 
 import prairielearn as pl
 import sympy as sp
@@ -29,6 +30,102 @@ type VectorLike = Sequence[ExprLike] | sp.Tuple
 type VectorInput = Sequence[ExprInput] | sp.Tuple
 """A native or SymPy vector whose components may be symbolic JSON."""
 type _ExpressionComparison = Callable[[sp.Expr, sp.Expr], bool]
+
+
+def _validate_dimension(n: int) -> None:
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise TypeError("n must be a Python integer")
+    if n <= 0:
+        raise ValueError("n must be positive")
+
+
+def _is_vector_input(value: ExprInput | VectorInput) -> TypeIs[VectorInput]:
+    return isinstance(value, (Sequence, sp.Tuple)) and not isinstance(
+        value, (str, bytes, bytearray)
+    )
+
+
+@overload
+def vec(vector: VectorInput, /) -> Vector: ...
+@overload
+def vec(first: ExprInput, /, *components: ExprInput) -> Vector: ...
+@overload
+def vec(value: ExprInput, /, *, n: int) -> Vector: ...
+def vec(
+    first: ExprInput | VectorInput,
+    /,
+    *components: ExprInput,
+    n: int | None = None,
+) -> Vector:
+    """Normalize a vector, construct one from components, or repeat a scalar.
+
+    ``vec([1, x, 3])`` normalizes an existing vector's components.
+    ``vec(1, x, 3)`` returns ``(1, x, 3)`` with sympified components.
+    ``vec(x, n=3)`` repeats ``x`` to return ``(x, x, x)``. Components accept
+    the same parsed or serialized symbolic inputs as the other vector helpers.
+    A vector input must be nonempty and supplied as the sole argument.
+
+    Raises:
+        TypeError: If a component cannot be parsed to a SymPy expression,
+            ``n`` is not a Python integer or is a boolean, or ``n`` is
+            supplied without exactly one scalar component. Also raised if a
+            vector input is combined with other arguments.
+        ValueError: If a vector input is empty or ``n`` is not positive.
+    """
+    if _is_vector_input(first):
+        if components or n is not None:
+            raise TypeError("a vector input must be the only argument to vec")
+        if not first:
+            raise ValueError("vec requires at least one component")
+        return _sympify_vector(first)
+
+    if n is None:
+        return _sympify_vector((first, *components))
+
+    _validate_dimension(n)
+    if components:
+        raise TypeError("vec with n requires exactly one component")
+    return _sympify_vector((first,)) * n
+
+
+def zero(n: int) -> Vector:
+    """Return an ``n``-dimensional tuple of zeros.
+
+    Raises:
+        TypeError: If ``n`` is not a Python integer or is a boolean.
+        ValueError: If ``n`` is not positive.
+    """
+    _validate_dimension(n)
+    return vec(0) * n
+
+
+def one(n: int) -> Vector:
+    """Return an ``n``-dimensional tuple of ones.
+
+    Raises:
+        TypeError: If ``n`` is not a Python integer or is a boolean.
+        ValueError: If ``n`` is not positive.
+    """
+    _validate_dimension(n)
+    return vec(1) * n
+
+
+def basis(i: int, *, n: int) -> Vector:
+    """Return standard basis vector ``i`` in ``n`` dimensions.
+
+    The index is zero-based: ``basis(0, n=3)`` returns ``(1, 0, 0)``.
+    Components are SymPy zeros except for a SymPy one at index ``i``.
+
+    Raises:
+        TypeError: If ``n`` or ``i`` is not a Python integer or is a boolean.
+        ValueError: If ``n`` is not positive or ``i`` is outside ``[0, n)``.
+    """
+    _validate_dimension(n)
+    if isinstance(i, bool) or not isinstance(i, int):
+        raise TypeError("i must be a Python integer")
+    if not 0 <= i < n:
+        raise ValueError("i must satisfy 0 <= i < n")
+    return tuple(sp.S.One if j == i else sp.S.Zero for j in range(n))
 
 
 def _sympify_vector(vector: VectorInput) -> Vector:

@@ -85,9 +85,12 @@ from .vectors import (
     VectorLike,
     are_orthogonal,
     are_parallel,
+    basis,
     cross,
     dot,
+    hat,
     normal,
+    vec,
 )
 
 __all__: Final[tuple[str, ...]] = (
@@ -119,6 +122,7 @@ __all__: Final[tuple[str, ...]] = (
     "are_parallel",
     "award_interval_clusivity_credit",
     "award_partial_credit",
+    "basis",
     "check",
     "check_implicit_equivalence",
     "choices",
@@ -143,6 +147,7 @@ __all__: Final[tuple[str, ...]] = (
     "give_triviality_feedback",
     "grade_implicit_equivalence",
     "grade_sympy_set",
+    "hat",
     "hypot",
     "is_finite_integer",
     "is_finite_real_number",
@@ -168,5 +173,6 @@ __all__: Final[tuple[str, ...]] = (
     "truncate_to_significant_digits",
     "validate_implicit_expression_input",
     "validate_implicit_polynomial_input",
+    "vec",
     "vectors",
 )
