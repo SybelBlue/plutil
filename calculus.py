@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 import operator
 from collections.abc import Callable, Mapping, Sequence
-from functools import reduce
+from functools import partial, reduce
 from itertools import pairwise
-from typing import Any, Literal, overload
+from typing import Any, Literal, Protocol, TypeIs, overload
 from warnings import deprecated
 
 import prairielearn.sympy_utils as psu
@@ -36,6 +36,20 @@ from .functions import (
 )
 from .lenses import SympyQuestion
 from .partial_credit import rule
+from .vectors import Vector, VectorInput, _sympify_vector
+
+
+class _CalculusOperation(Protocol):
+    @overload
+    def __call__(self, f: ExprInput, /) -> sympy.Expr: ...
+    @overload
+    def __call__(self, f: VectorInput, /) -> Vector: ...
+
+
+def _is_vector_input(value: ExprInput | VectorInput) -> TypeIs[VectorInput]:
+    return isinstance(value, (Sequence, sympy.Tuple)) and not isinstance(
+        value, (str, bytes, bytearray)
+    )
 
 
 # NOTE: partial_score default chosen according to Serena's memory of AP scoring
@@ -62,13 +76,30 @@ def award_missing_constant_credit(
     )
 
 
+@overload
 def derivative(
     f: ExprInput,
     *,
     d: OneOrMore[Variable],
     evaluate: bool = True,
-) -> sympy.Expr:
+) -> sympy.Expr: ...
+@overload
+def derivative(
+    f: VectorInput,
+    *,
+    d: OneOrMore[Variable],
+    evaluate: bool = True,
+) -> Vector: ...
+def derivative(
+    f: ExprInput | VectorInput,
+    *,
+    d: OneOrMore[Variable],
+    evaluate: bool = True,
+) -> sympy.Expr | Vector:
     """Differentiate ``f`` with respect to ``d``.
+
+    Vector inputs are differentiated componentwise and return a tuple of
+    SymPy expressions.
 
     A sequence differentiates repeatedly, in order: ``d=(x, x)`` is the
     second derivative in ``x`` and ``d=(x, y)`` is the mixed partial
@@ -82,6 +113,11 @@ def derivative(
     variables = tuple(map(var_to_symbol, _normalize_one_or_more(d)))
     if not variables:
         raise ValueError("`d` must name at least one variable")
+    if _is_vector_input(f):
+        return tuple(
+            sympy.Derivative(component, *variables, evaluate=evaluate)
+            for component in _sympify_vector(f)
+        )
     return sympy.Derivative(
         _input_to_expr(f),
         *variables,
@@ -89,11 +125,9 @@ def derivative(
     )
 
 
-def derivative_(
-    *, d: OneOrMore[Variable], evaluate: bool = True
-) -> Callable[[ExprInput], sympy.Expr]:
+def derivative_(*, d: OneOrMore[Variable], evaluate: bool = True) -> _CalculusOperation:
     """Return a callable that differentiates its argument with respect to ``d``."""
-    return lambda f: derivative(f, d=d, evaluate=evaluate)
+    return partial(derivative, d=d, evaluate=evaluate)
 
 
 def parametric_derivative(
@@ -123,16 +157,43 @@ def parametric_derivative(
     return _finish(result, simplify)
 
 
+@overload
 def integrate(
     f: ExprInput,
     *,
     d: Variable,
     C: Variable | Literal[False] | None = "C",
     bounds: tuple[ExprLike, ExprLike] | None = None,
-    known_antideriv_point: tuple[ExprLike, ExprLike] | None = None,
+    known_antideriv_point: tuple[ExprLike, ExprLike | VectorInput] | None = None,
     evaluate: bool = True,
-) -> sympy.Expr:
+) -> sympy.Expr: ...
+@overload
+def integrate(
+    f: VectorInput,
+    *,
+    d: Variable,
+    C: Variable | Literal[False] | None = "C",
+    bounds: tuple[ExprLike, ExprLike] | None = None,
+    known_antideriv_point: tuple[ExprLike, ExprLike | VectorInput] | None = None,
+    evaluate: bool = True,
+) -> Vector: ...
+def integrate(
+    f: ExprInput | VectorInput,
+    *,
+    d: Variable,
+    C: Variable | Literal[False] | None = "C",
+    bounds: tuple[ExprLike, ExprLike] | None = None,
+    known_antideriv_point: tuple[ExprLike, ExprLike | VectorInput] | None = None,
+    evaluate: bool = True,
+) -> sympy.Expr | Vector:
     """Integrate ``f`` with optional integration-constant handling.
+
+    Vector inputs are integrated componentwise and return a tuple of SymPy
+    expressions. For indefinite vector integrals, ``C`` supplies the base name
+    for independent constants ``C_1``, ..., ``C_n``. A symbol's assumptions are
+    preserved in each constant; ``None`` or ``False`` omits the constants.
+    A known antiderivative point must supply a vector value with the same
+    dimension as ``f``.
 
     If ``bounds`` is provided, returns the definite integral
     ``sympy.integrate(f, (d, lower, upper))``.
@@ -141,11 +202,41 @@ def integrate(
     so that it passes through the supplied point ``(x_0, y_0)``.
 
     Otherwise, returns an indefinite antiderivative and appends the symbol
-    named by ``C`` unless that value is ``None``.
+    named by ``C`` unless that value is ``None`` or ``False``.
 
     If ``evaluate`` is ``False``, it returns an expression including ``sympy.Integral``
     """
     diff_var = var_to_symbol(d)
+    if _is_vector_input(f):
+        vector = _sympify_vector(f)
+        points: Sequence[tuple[ExprLike, ExprLike] | None] = (None,) * len(vector)
+        if known_antideriv_point is not None and bounds is None and evaluate:
+            x_0, y_0 = known_antideriv_point
+            if not _is_vector_input(y_0):
+                raise TypeError(
+                    "A vector antiderivative point must have a vector value"
+                )
+            values = _sympify_vector(y_0)
+            if len(values) != len(vector):
+                raise ValueError("Antiderivative point dimension must match the vector")
+            points = tuple((x_0, value) for value in values)
+        constant = var_to_symbol(C) if C else None
+        return tuple(
+            integrate(
+                component,
+                d=diff_var,
+                C=(
+                    sympy.Symbol(f"{constant.name}_{index}", **constant.assumptions0)
+                    if constant is not None
+                    else None
+                ),
+                bounds=bounds,
+                known_antideriv_point=point,
+                evaluate=evaluate,
+            )
+            for index, (component, point) in enumerate(zip(vector, points), start=1)
+        )
+
     f_expr = _input_to_expr(f)
 
     if bounds is not None:
@@ -174,6 +265,8 @@ def integrate(
         return antideriv + var_to_symbol(C)
 
     x_0, y_0 = known_antideriv_point
+    if _is_vector_input(y_0):
+        raise TypeError("A scalar antiderivative point must have a scalar value")
     value_at_x_0 = require_expr(antideriv.subs(diff_var, _input_to_expr(x_0)))
     return antideriv + (_input_to_expr(y_0) - value_at_x_0)
 
@@ -183,12 +276,12 @@ def integrate_(
     d: Variable,
     C: Variable | Literal[False] | None = "C",
     bounds: tuple[ExprLike, ExprLike] | None = None,
-    known_antideriv_point: tuple[ExprLike, ExprLike] | None = None,
+    known_antideriv_point: tuple[ExprLike, ExprLike | VectorInput] | None = None,
     evaluate: bool = True,
-) -> Callable[[ExprInput], sympy.Expr]:
+) -> _CalculusOperation:
     """Return a callable that integrates its argument using the given options."""
-    return lambda f: integrate(
-        f,
+    return partial(
+        integrate,
         d=d,
         C=C,
         bounds=bounds,

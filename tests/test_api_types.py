@@ -49,7 +49,9 @@ from plutil import (
 from plutil.calculus import (
     approximate_area,
     derivative,
+    derivative_,
     integrate,
+    integrate_,
     parametric_derivative,
 )
 from plutil.choices import checkbox, multiple_choice
@@ -113,9 +115,11 @@ def test_expression_apis_return_sympy_expressions() -> None:
     assert_type(require_expr(conservative_value), sympy.Expr)
     assert_type(derivative(value, d=x), sympy.Expr)
     assert_type(derivative(value, d=(x, "x")), sympy.Expr)
+    assert_type(derivative_(d=x)(value), sympy.Expr)
     assert_type(parametric_derivative(value, t=x, d=x), sympy.Expr)
     assert_type(parametric_derivative(value, t=x, d=(x, x)), sympy.Expr)
     assert_type(integrate(value, d=x), sympy.Expr)
+    assert_type(integrate_(d=x)(value), sympy.Expr)
     assert_type(eval_at(value, x=2), sympy.Expr)
     assert_type(evalf_at(value, x=2), float)
     assert_type(is_finite_real_number(value), bool)
@@ -267,6 +271,27 @@ def test_vector_products_return_symbolic_values() -> None:
     assert_type(normal(x**2, at=(2,)), tuple[sympy.Expr, ...])
 
 
+def test_vector_calculus_returns_symbolic_vectors() -> None:
+    vector: VectorInput = (x, x**2)
+
+    assert_type(derivative(vector, d=x), tuple[sympy.Expr, ...])
+    assert_type(derivative([x, x**2], d=x), tuple[sympy.Expr, ...])
+    assert_type(derivative(sympy.Tuple(x, x**2), d=x), tuple[sympy.Expr, ...])
+    assert_type(derivative_(d=x)(vector), tuple[sympy.Expr, ...])
+    assert_type(integrate(vector, d=x), tuple[sympy.Expr, ...])
+    assert_type(integrate(vector, d=x, C="K"), tuple[sympy.Expr, ...])
+    assert_type(integrate(vector, d=x, C=sympy.Symbol("K")), tuple[sympy.Expr, ...])
+    assert_type(integrate(vector, d=x, C=None), tuple[sympy.Expr, ...])
+    assert_type(integrate([x, x**2], d=x, C=None), tuple[sympy.Expr, ...])
+    assert_type(integrate(sympy.Tuple(x, x**2), d=x, C=None), tuple[sympy.Expr, ...])
+    assert_type(integrate_(d=x, C=None)(vector), tuple[sympy.Expr, ...])
+    assert_type(integrate_(d=x)(vector), tuple[sympy.Expr, ...])
+    assert_type(
+        integrate(vector, d=x, C=None, known_antideriv_point=(0, (1, 2))),
+        tuple[sympy.Expr, ...],
+    )
+
+
 def test_multiple_choice_lens_has_a_typed_boolean_award() -> None:
     data: pl.QuestionData
     data = {  # pyright: ignore[reportAssignmentType]
@@ -324,6 +349,8 @@ def test_input_types_accept_and_validate_sympy_json() -> None:
     assert_type(_input_to_set(set_input), sympy.Set)
     assert_type(derivative(expr_input, d=x), sympy.Expr)
     assert_type(integrate(expr_input, d=x), sympy.Expr)
+    assert_type(derivative(vector_input, d=x), tuple[sympy.Expr, ...])
+    assert_type(integrate(vector_input, d=x, C=None), tuple[sympy.Expr, ...])
     assert_type(dot((expr_input,), (1,)), sympy.Expr)
     assert_type(dot(vector_input, (1, 1)), sympy.Expr)
     assert_type(is_zero((expr_input,)), bool)

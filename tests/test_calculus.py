@@ -15,6 +15,7 @@ from plutil.calculus import (
     derivative,
     derivative_,
     integrate,
+    integrate_,
     mean_value_theorem,
     parametric_derivative,
     secant_of,
@@ -56,6 +57,39 @@ def test_derivative_rejects_empty_sequence():
 
 def test_derivative_partial_accepts_sequence():
     assert eq(derivative_(d=(x, x))(sympy.sin(x)), -sympy.sin(x))
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        (x**3, sympy.sin(x), 4),
+        [x**3, sympy.sin(x), 4],
+        sympy.Tuple(x**3, sympy.sin(x), 4),
+        (pl.sympy_to_json(x**3), pl.sympy_to_json(sympy.sin(x)), 4),
+    ],
+)
+def test_derivative_vector_inputs(vector):
+    result = derivative(vector, d=x)
+
+    assert result == (3 * x**2, sympy.cos(x), 0)
+    assert isinstance(result, tuple)
+    assert all(isinstance(component, sympy.Expr) for component in result)
+
+
+def test_derivative_vector_mixed_partials():
+    assert derivative((x**3, x**2 * y**3), d=(x, y)) == (0, 6 * x * y**2)
+
+
+def test_derivative_vector_unevaluated_and_partial():
+    expected = (sympy.Derivative(x**3, x, x), sympy.Derivative(sympy.sin(x), x, x))
+
+    assert derivative((x**3, sympy.sin(x)), d=(x, x), evaluate=False) == expected
+    assert derivative_(d=(x, x), evaluate=False)((x**3, sympy.sin(x))) == expected
+
+
+def test_derivative_vector_rejects_empty_variable_sequence():
+    with pytest.raises(ValueError, match="at least one variable"):
+        derivative((x, x**2), d=())
 
 
 def test_parametric_derivative_of_curve_coordinate():
@@ -147,6 +181,111 @@ def test_integrate_known_point_shifts_antiderivative():
     shifted = integrate(2 * x, d="x", known_antideriv_point=(0, 5))
 
     assert eq(shifted, x**2 + 5)
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        (x, 2 * x, 3),
+        [x, 2 * x, 3],
+        sympy.Tuple(x, 2 * x, 3),
+        (pl.sympy_to_json(x), pl.sympy_to_json(2 * x), 3),
+    ],
+)
+@pytest.mark.parametrize("constant", [None, False])
+def test_integrate_vector_inputs(vector, constant):
+    result = integrate(vector, d=x, C=constant)
+
+    assert result == (x**2 / 2, x**2, 3 * x)
+    assert isinstance(result, tuple)
+    assert all(isinstance(component, sympy.Expr) for component in result)
+
+
+@pytest.mark.parametrize(
+    ("constant", "expected_constants"),
+    [
+        ("K", sympy.symbols("K_1 K_2 K_3")),
+        (sympy.Symbol("K"), sympy.symbols("K_1 K_2 K_3")),
+        (
+            sympy.Symbol("A", positive=True),
+            sympy.symbols("A_1 A_2 A_3", positive=True),
+        ),
+    ],
+)
+def test_integrate_vector_uses_constant_as_template(constant, expected_constants):
+    first, second, third = expected_constants
+
+    assert integrate((x, 2 * x, 0), d=x, C=constant) == (
+        x**2 / 2 + first,
+        x**2 + second,
+        third,
+    )
+    assert integrate_(d=x, C=constant)((x, 2 * x, 0)) == (
+        x**2 / 2 + first,
+        x**2 + second,
+        third,
+    )
+
+
+def test_integrate_vector_adds_independent_default_constants():
+    c_1, c_2 = sympy.symbols("C_1 C_2")
+    expected = (x**2 / 2 + c_1, x**2 + c_2)
+
+    assert integrate((x, 2 * x), d=x) == expected
+    assert integrate_(d=x)((x, 2 * x)) == expected
+
+
+def test_integrate_vector_respects_bounds_and_log_absolute_value():
+    assert integrate((x, 2 * x), d=x, bounds=(0, 1)) == (
+        sympy.Rational(1, 2),
+        1,
+    )
+    assert integrate((1 / x, x), d=x, C=None) == (sympy.log(sympy.Abs(x)), x**2 / 2)
+
+
+@pytest.mark.parametrize("bounds", [None, (0, 1)])
+def test_integrate_vector_unevaluated_and_partial(bounds):
+    limits = x if bounds is None else (x, *bounds)
+    expected = (sympy.Integral(x, limits), sympy.Integral(2 * x, limits))
+
+    assert integrate((x, 2 * x), d=x, bounds=bounds, evaluate=False) == expected
+    assert integrate_(d=x, bounds=bounds, evaluate=False)((x, 2 * x)) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        (4, 5),
+        sympy.Tuple(4, 5),
+        tuple(pl.sympy_to_json(sympy.Integer(component)) for component in (4, 5)),
+    ],
+)
+def test_integrate_vector_known_point(value):
+    assert integrate((2 * x, 3 * x**2), d=x, known_antideriv_point=(1, value)) == (
+        x**2 + 3,
+        x**3 + 4,
+    )
+    assert integrate_(d=x, known_antideriv_point=(1, value))((2 * x, 3 * x**2)) == (
+        x**2 + 3,
+        x**3 + 4,
+    )
+
+
+def test_integrate_vector_known_point_requires_matching_dimension():
+    with pytest.raises(ValueError, match="point dimension must match the vector"):
+        integrate((x, 2 * x), d=x, C=None, known_antideriv_point=(0, (5,)))
+
+
+def test_integrate_known_point_requires_matching_value_kind():
+    with pytest.raises(TypeError, match="must have a vector value"):
+        integrate((x, 2 * x), d=x, C=None, known_antideriv_point=(0, 5))
+    with pytest.raises(TypeError, match="must have a scalar value"):
+        integrate(x, d=x, C=None, known_antideriv_point=(0, (5,)))
+
+
+def test_calculus_operations_preserve_empty_vectors():
+    assert derivative((), d=x) == ()
+    assert integrate((), d=x) == ()
 
 
 def test_tangent_of_through_differentiates_function_at_point():
