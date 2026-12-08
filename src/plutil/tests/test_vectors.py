@@ -1,3 +1,5 @@
+from functools import partial
+
 import prairielearn as pl
 import prairielearn.sympy_utils as psu
 import pytest
@@ -7,12 +9,160 @@ from plutil.vectors import (
     are_equivalent_parametric_lines,
     are_orthogonal,
     are_parallel,
+    basis,
     cross,
     dot,
     hat,
     is_zero,
     normal,
+    one,
+    vec,
+    zero,
 )
+
+
+def test_vec_constructs_a_symbolic_vector_from_components() -> None:
+    x = sp.Symbol("x")
+
+    vector = vec(1, x, sp.Rational(1, 2))
+
+    assert isinstance(vector, tuple)
+    assert vector == (1, x, sp.Rational(1, 2))
+    assert all(isinstance(component, sp.Expr) for component in vector)
+    assert vec(2) == (sp.Integer(2),)
+    assert vec(*(1, 2, 3)) == (1, 2, 3)
+
+
+@pytest.mark.parametrize(
+    "constructor", [list, tuple, lambda components: sp.Tuple(*components)]
+)
+def test_vec_normalizes_vector_inputs(constructor) -> None:
+    x = sp.Symbol("x", real=True)
+    vector = vec(constructor((1, x, 0.5)))
+
+    assert isinstance(vector, tuple)
+    assert vector == (sp.Integer(1), x, sp.Float(0.5))
+    assert all(isinstance(component, sp.Expr) for component in vector)
+    assert vector[1] is x
+    assert vec(vector) == vector
+
+
+@pytest.mark.parametrize("n", [1, 2, 5])
+@pytest.mark.parametrize("value", [-2, sp.Rational(1, 2), sp.Symbol("k")])
+def test_vec_repeats_a_component_in_n_dimensions(value, n: int) -> None:
+    vector = vec(value, n=n)
+
+    assert isinstance(vector, tuple)
+    assert len(vector) == n
+    assert all(component == value for component in vector)
+    assert all(isinstance(component, sp.Expr) for component in vector)
+    assert dot(vector, one(n)) == n * value
+
+
+def test_vec_accepts_serialized_symbolic_components() -> None:
+    x = sp.Symbol("x")
+    serialized = pl.sympy_to_json(x + 1)
+
+    assert vec(serialized, 2) == (x + 1, 2)
+    assert vec(serialized, n=3) == (x + 1, x + 1, x + 1)
+    assert vec([serialized, 2]) == (x + 1, 2)
+
+
+@pytest.mark.parametrize("vector", [[], (), sp.Tuple()])
+def test_vec_rejects_empty_vectors(vector) -> None:
+    with pytest.raises(ValueError, match="vec requires at least one component"):
+        vec(vector)
+
+
+@pytest.mark.parametrize("components", [(1, 2), (1, 2, 3)])
+def test_vec_requires_one_component_when_n_is_supplied(components) -> None:
+    with pytest.raises(TypeError, match="vec with n requires exactly one component"):
+        vec(*components, n=3)
+
+
+@pytest.mark.parametrize("components", [([1, 2], 3), ((1, 2), 3)])
+def test_vec_rejects_vector_inputs_with_additional_components(components) -> None:
+    with pytest.raises(TypeError, match="a vector input must be the only argument"):
+        vec(*components)
+
+
+@pytest.mark.parametrize("vector", [[1, 2], (1, 2), sp.Tuple(1, 2)])
+def test_vec_rejects_repeating_vector_inputs(vector) -> None:
+    with pytest.raises(TypeError, match="a vector input must be the only argument"):
+        vec(vector, n=3)
+
+
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_zero_returns_a_symbolic_zero_vector(n: int) -> None:
+    vector = zero(n)
+
+    assert isinstance(vector, tuple)
+    assert len(vector) == n
+    assert all(component is sp.S.Zero for component in vector)
+    assert is_zero(vector)
+    assert dot(vector, one(n)) == 0
+
+
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_one_returns_a_symbolic_all_ones_vector(n: int) -> None:
+    vector = one(n)
+
+    assert isinstance(vector, tuple)
+    assert len(vector) == n
+    assert all(component is sp.S.One for component in vector)
+    assert not is_zero(vector)
+    assert dot(vector, vector) == n
+
+
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_basis_returns_symbolic_orthonormal_vectors(n: int) -> None:
+    vectors = tuple(basis(i, n=n) for i in range(n))
+
+    for i, vector in enumerate(vectors):
+        assert isinstance(vector, tuple)
+        assert len(vector) == n
+        assert vector[i] is sp.S.One
+        assert sum(component is sp.S.Zero for component in vector) == n - 1
+        for j, other in enumerate(vectors):
+            assert dot(vector, other) == int(i == j)
+
+
+@pytest.mark.parametrize("constructor", [zero, one, partial(basis, i=0)])
+@pytest.mark.parametrize("n", [0, -1, -5])
+def test_vector_constructors_reject_nonpositive_dimensions(constructor, n) -> None:
+    with pytest.raises(ValueError, match="n must be positive"):
+        constructor(n=n)
+
+
+@pytest.mark.parametrize("constructor", [zero, one, partial(basis, i=0)])
+@pytest.mark.parametrize("n", [True, False, 3.0, "3", None, sp.Integer(3)])
+def test_vector_constructors_reject_noninteger_dimensions(constructor, n) -> None:
+    with pytest.raises(TypeError, match="n must be a Python integer"):
+        constructor(n=n)
+
+
+@pytest.mark.parametrize("n", [0, -1, -5])
+def test_vec_rejects_nonpositive_dimensions(n: int) -> None:
+    with pytest.raises(ValueError, match="n must be positive"):
+        vec(2, n=n)
+
+
+@pytest.mark.parametrize("n", [True, False, 3.0, "3", sp.Integer(3)])
+def test_vec_rejects_noninteger_dimensions(n) -> None:
+    with pytest.raises(TypeError, match="n must be a Python integer"):
+        vec(2, n=n)
+
+
+@pytest.mark.parametrize(("n", "i"), [(1, -1), (1, 1), (3, -1), (3, 3), (3, 4)])
+def test_basis_rejects_out_of_range_indices(n: int, i: int) -> None:
+    with pytest.raises(ValueError, match="i must satisfy 0 <= i < n"):
+        basis(i, n=n)
+
+
+@pytest.mark.parametrize("i", [True, False, 1.0, "1", None, sp.Integer(1)])
+def test_basis_rejects_noninteger_indices(i) -> None:
+    with pytest.raises(TypeError, match="i must be a Python integer"):
+        basis(i, n=3)
 
 
 def test_is_zero_vector_sympifies_components_and_handles_symbolic_zero() -> None:

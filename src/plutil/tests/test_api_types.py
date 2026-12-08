@@ -29,6 +29,7 @@ from plutil import (
     VectorLike,
     are_orthogonal,
     are_parallel,
+    basis,
     check_implicit_equivalence,
     cross,
     defmt,
@@ -45,6 +46,7 @@ from plutil import (
     rand,
     require_expr,
     to_expr,
+    vec,
 )
 from plutil.calculus import (
     approximate_area,
@@ -262,6 +264,17 @@ def test_vector_predicates_return_booleans() -> None:
     )
 
 
+def test_vector_constructors_return_symbolic_vectors() -> None:
+    vector: VectorInput = (1, x, 3)
+
+    assert_type(vec(vector), tuple[sympy.Expr, ...])
+    assert_type(vec([1, x, 3]), tuple[sympy.Expr, ...])
+    assert_type(vec(sympy.Tuple(1, x, 3)), tuple[sympy.Expr, ...])
+    assert_type(vec(1, x, 3), tuple[sympy.Expr, ...])
+    assert_type(vec(x, n=3), tuple[sympy.Expr, ...])
+    assert_type(basis(0, n=3), tuple[sympy.Expr, ...])
+
+
 def test_vector_products_return_symbolic_values() -> None:
     assert_type(dot((1, 2), (3, 4)), sympy.Expr)
     assert_type(
@@ -352,6 +365,9 @@ def test_input_types_accept_and_validate_sympy_json() -> None:
     assert_type(derivative(vector_input, d=x), tuple[sympy.Expr, ...])
     assert_type(integrate(vector_input, d=x, C=None), tuple[sympy.Expr, ...])
     assert_type(dot((expr_input,), (1,)), sympy.Expr)
+    assert_type(vec(expr_input, 1), tuple[sympy.Expr, ...])
+    assert_type(vec(expr_input, n=3), tuple[sympy.Expr, ...])
+    assert_type(vec(vector_input), tuple[sympy.Expr, ...])
     assert_type(dot(vector_input, (1, 1)), sympy.Expr)
     assert_type(is_zero((expr_input,)), bool)
     assert_type(are_parallel((expr_input,), (1,)), bool)

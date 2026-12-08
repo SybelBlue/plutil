@@ -7,7 +7,7 @@ import operator
 from collections.abc import Callable, Mapping, Sequence
 from functools import partial, reduce
 from itertools import pairwise
-from typing import Any, Literal, Protocol, TypeIs, overload
+from typing import Any, Literal, Protocol, overload
 from warnings import deprecated
 
 import prairielearn.sympy_utils as psu
@@ -36,7 +36,7 @@ from .functions import (
 )
 from .lenses import SympyQuestion
 from .partial_credit import rule
-from .vectors import Vector, VectorInput, _sympify_vector
+from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
 
 
 class _CalculusOperation(Protocol):
@@ -44,12 +44,6 @@ class _CalculusOperation(Protocol):
     def __call__(self, f: ExprInput, /) -> sympy.Expr: ...
     @overload
     def __call__(self, f: VectorInput, /) -> Vector: ...
-
-
-def _is_vector_input(value: ExprInput | VectorInput) -> TypeIs[VectorInput]:
-    return isinstance(value, (Sequence, sympy.Tuple)) and not isinstance(
-        value, (str, bytes, bytearray)
-    )
 
 
 # NOTE: partial_score default chosen according to Serena's memory of AP scoring

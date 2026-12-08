@@ -12,6 +12,47 @@ tuples, while {py:data}`plutil.vectors.VectorInput` additionally accepts
 PrairieLearn symbolic JSON as individual components. This includes the JSON
 list produced when a native vector is passed through {py:func}`plutil.fmt.json`.
 
+## Vector constructors
+
+`vec` supports three forms: `vec(vector)` normalizes a native sequence or
+SymPy tuple, `vec(first, *components)` builds a vector from individual
+components, and `vec(value, n=...)` repeats one scalar across `n` dimensions.
+Components accept the same parsed or serialized symbolic inputs as the other
+vector helpers.
+
+```python
+from plutil import vec
+from sympy.abc import k, x
+
+vec(1, x, 3)  # -> (1, x, 3)
+vec(k, n=4)  # -> (k, k, k, k)
+vec([1, x, 3])  # -> (1, x, 3)
+```
+
+`zero(n)` and `one(n)` return the all-zero and all-ones vectors in `n`
+dimensions. `basis(i, *, n)` returns one standard basis vector with a one at
+zero-based index `i`. All constructors return native tuples of SymPy
+expressions. `zero(n)` and `one(n)` are conveniences for `vec(0, n=n)` and
+`vec(1, n=n)`.
+
+```python
+from plutil import basis
+from plutil.vectors import one, zero
+
+zero(3)  # -> (0, 0, 0)
+one(3)  # -> (1, 1, 1)
+basis(0, n=3)  # -> (1, 0, 0)
+basis(2, n=3)  # -> (0, 0, 1)
+```
+
+Dimensions must be positive, and basis indices must satisfy `0 <= i < n`;
+invalid values raise `ValueError`. Dimensions and basis indices must be
+Python integers; booleans and non-integer types raise `TypeError`.
+`vec` requires at least one argument. A vector input must be nonempty and
+supplied as the sole argument; an empty vector raises `ValueError`, and
+combining it with other arguments raises `TypeError`. Supplying `n` requires
+exactly one scalar component.
+
 ## Vector relationships
 
 `dot(left, right)` returns a SymPy expression for nonempty vectors of the same
