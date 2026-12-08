@@ -174,12 +174,20 @@ root = rand.factory(rand.int, -6, 6, exclude=(0,))
 p = rand.sp.poly_roots(1, of="x", degree=3, root_factory=root, expand=True)
 ```
 
-## `rand.ordering(values) -> list`
+## `rand.ordering(pop, *, circular=False) -> list[T]`
 
-Return the values in a random order as a new list. The input is left unchanged.
+Return the values in a random order as a new list. The input is left unchanged,
+and immutable sequences such as tuples and ranges are accepted.
+
+With `circular=True`, choose a starting position uniformly and rotate the values
+while preserving their cyclic order. The original order is a possible result in
+either mode. Circular mode requires a non-empty sequence; an empty sequence
+raises `AssertionError`.
 
 ```python
 steps = rand.ordering(("expand", "factor", "simplify"))
+cycle = rand.ordering(("red", "green", "blue"), circular=True)
+# ["red", "green", "blue"], ["green", "blue", "red"], or ["blue", "red", "green"]
 ```
 
 ## `rand.partitions(values, *, samples) -> tuple[tuple, ...]`

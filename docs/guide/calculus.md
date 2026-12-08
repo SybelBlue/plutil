@@ -4,7 +4,7 @@ Full API reference: {py:mod}`plutil.calculus`, {py:mod}`plutil.feedback`.
 
 ## `plutil.calculus`
 
-### `derivative(f, *, d) -> Expr`
+### `derivative(f, *, d) -> Expr | Vector`
 
 Symbolic derivative of `f` with respect to `d`.
 
@@ -23,6 +23,16 @@ from sympy.abc import y
 
 derivative(x**3, d=(x, x))  # -> 6*x
 derivative(x**2 * y**3, d=(x, y))  # -> 6*x*y**2
+```
+
+Pass a {py:data}`plutil.vectors.VectorInput` to differentiate each component
+and return a tuple of SymPy expressions. Native sequences, SymPy tuples, and
+components serialized by PrairieLearn are supported. The same options apply
+to every component, including repeated differentiation and `evaluate=False`.
+The callable returned by `derivative_` also accepts vector inputs.
+
+```python
+derivative((x**3, x**2), d=x)  # -> (3*x**2, 2*x)
 ```
 
 ### `parametric_derivative(f_t, *, t, d, simplify=True) -> Expr`
@@ -152,7 +162,7 @@ tangent_of_(d=x, at=(2, 4))(x**2)  # -> 4*x - 4
 secant_of_(x=(0, 2))(x**3)  # -> 4*x
 ```
 
-### `integrate(f, *, d, C="C", bounds=None, known_antideriv_point=None) -> Expr`
+### `integrate(f, *, d, C="C", bounds=None, known_antideriv_point=None) -> Expr | Vector`
 
 Integrate `f` with respect to `d`.
 
@@ -177,6 +187,26 @@ integrate(2 * x, d=x, known_antideriv_point=(0, 5))  # -> x**2 + 5
 v = integrate(4 - t / 2 + t**2 / 10, d=t, known_antideriv_point=(0, 0))
 s = integrate(v, d=t, known_antideriv_point=(0, 0))
 distance = eval_at(s, t=8) - eval_at(s, t=0)  # -> 1792/15
+```
+
+Vector inputs are integrated componentwise and return a tuple of SymPy
+expressions. For an indefinite integral of an n-component vector, `C` is a
+template for independent constants: the default produces `C_1` through `C_n`,
+and `C="K"` produces `K_1` through `K_n`. Passing a SymPy symbol also preserves
+its assumptions in each constant. Set `C=None` or `C=False` to omit constants.
+Bounds and `evaluate=False` apply to every component and omit constants. To
+set a known antiderivative point, supply a vector value with the same dimension
+as the input; this also omits constants. The callable returned by `integrate_`
+supports these options and vector inputs.
+
+```python
+integrate((x, 2 * x), d=x)  # -> (C_1 + x**2/2, C_2 + x**2)
+integrate((x, 2 * x), d=x, C="K")  # -> (K_1 + x**2/2, K_2 + x**2)
+integrate((x, 2 * x), d=x, C=None)  # -> (x**2/2, x**2)
+integrate((x, 2 * x), d=x, bounds=(0, 1))  # -> (1/2, 1)
+integrate(
+    (2 * x, 3 * x**2), d=x, known_antideriv_point=(1, (4, 5))
+)  # -> (x**2 + 3, x**3 + 4)
 ```
 
 ### `award_missing_constant_credit(lens, C="C", partial_score=0.8, feedback=None) -> bool`
