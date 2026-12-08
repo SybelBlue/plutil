@@ -69,12 +69,28 @@ def combination[T](
     return selected[::-1] if output_order == "rev-index" else selected
 
 
-def ordering[T](pop: Sequence[T]) -> list[T]:
-    """Return the elements of ``pop`` in a random order.
+def ordering[T](pop: Sequence[T], *, circular: py.bool = False) -> list[T]:
+    """Return a shuffled or randomly rotated copy of ``pop``.
 
-    The input is not modified; a new shuffled list is returned, so immutable
+    By default, shuffle all elements. With ``circular=True``, choose a starting
+    position uniformly and rotate the elements while preserving their cyclic
+    order. The original order is a possible result in either mode.
+
+    The input is not modified; a new list is returned, so immutable
     sequences such as tuples and ranges are accepted.
+
+    Raises:
+        AssertionError: If ``circular`` is true and ``pop`` is empty.
     """
+    if len(pop) <= 1:
+        return list(pop)
+
+    if circular:
+        cut = int(0, len(pop) - 1)
+        out = list(pop[cut:])
+        out.extend(pop[:cut])
+        return out
+
     shuffled = list(pop)
     base.shuffle(shuffled)
     return shuffled
