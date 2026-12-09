@@ -8,6 +8,7 @@ component sequences are not treated as vectors.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import wraps
 from typing import TypeIs, overload
 
 import prairielearn as pl
@@ -209,6 +210,42 @@ def cross(
     return _cross_product(left_vector, right_vector)
 
 
+def perp(v: VectorInput) -> Vector:
+    """Return a perpendicular vector of the same dimension as ``v``.
+    A zero input returns a zero vector.
+
+    Raises:
+        ValueError: If ``v`` is empty or is a nonzero one-dimensional vector.
+    """
+    vector = _sympify_vector(v)
+    n = len(vector)
+    if not n:
+        raise ValueError("perp requires a nonempty vector")
+
+    for i, component in enumerate(vector):
+        if component.is_zero is False:
+            break
+    else:
+        i = next(
+            (
+                index
+                for index, component in enumerate(vector)
+                if component.is_zero is None and not eq(component, sp.S.Zero)
+            ),
+            None,
+        )
+        if i is None:
+            return zero(n)
+
+    if n == 1:
+        raise ValueError("perp requires at least two components for a nonzero vector")
+
+    j = i if i else 1
+    result: list[sp.Expr] = [sp.S.Zero] * n
+    result[0], result[j] = -vector[j], vector[0]
+    return tuple(result)
+
+
 def normal(surface: ExprInput, *, at: VectorInput | None = None) -> Vector:
     """Return a normal vector to an implicit level surface.
 
@@ -301,6 +338,14 @@ def are_orthogonal(
         return False
 
     return eq(_dot_product(left_vector, right_vector), 0)
+
+
+@wraps(are_orthogonal)
+def is_perp(
+    left: VectorInput,
+    right: VectorInput,
+) -> bool:
+    return are_orthogonal(left, right)
 
 
 def _broadly_equivalent(left: sp.Expr, right: sp.Expr) -> bool:

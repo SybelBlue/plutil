@@ -87,6 +87,20 @@ are_parallel((0, 0), (1, 2))  # -> False
 Parallel vectors may point in the same or opposite direction and may differ by
 any nonzero scaling. Mismatched dimensions return `False`.
 
+`perp(vector)` returns a nonzero perpendicular vector for nonzero inputs in
+two or more dimensions. A zero vector returns a fresh zero tuple of the same
+dimension. Empty vectors and nonzero one-dimensional vectors raise `ValueError`.
+`is_perp(left, right)` is an alias for `are_orthogonal(left, right)`.
+
+```python
+from plutil.vectors import is_perp, perp
+
+perp((3, 4))  # -> (-4, 3)
+perp((0, 0, 5))  # -> (-5, 0, 0)
+perp((0, 0))  # -> (0, 0)
+is_perp((3, 4), (-4, 3))  # -> True
+```
+
 ## Unit vectors
 
 `hat(vector)` divides a nonzero vector by its symbolic magnitude to produce a
