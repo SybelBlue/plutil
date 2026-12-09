@@ -496,3 +496,13 @@ def hat(v: VectorInput) -> Vector:
         return vector
     magnitude = sp.sqrt(dot(vector, vector))
     return tuple(component / magnitude for component in vector)
+
+
+def perphat(v: VectorInput) -> Vector:
+    """Apply :func:`hat` to the result of :func:`perp`."""
+    return hat(perp(v))
+
+
+def crosshat(left: VectorInput, right: VectorInput) -> Vector:
+    """Apply :func:`hat` to the result of :func:`cross`."""
+    return hat(cross(left, right))
