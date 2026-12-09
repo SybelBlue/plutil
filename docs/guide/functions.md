@@ -22,31 +22,36 @@ domain(1 / sqrt(x), d=x)  # -> Reals ∖ {0}
 domain(1 / (x**2 + 1), d=x) == S.Reals  # -> True
 ```
 
-## `eval_at(f, **bindings) -> Expr`
+## `eval_at(f, **bindings) -> Expr | Vector`
 
-Substitute values into a SymPy expression and simplify. Both the substitution
-result and simplified result are runtime-checked as `Expr`, so the return
-annotation is guaranteed without a cast.
+Substitute values into a SymPy expression and simplify. Pass a
+{py:data}`plutil.vectors.VectorInput` to apply the same bindings to each
+component and get a tuple of SymPy expressions. Use `simplify=False` to skip
+simplification after substitution. Use `eval_at_` to fix the bindings in advance.
 
 ```python
-from plutil import eval_at
+from plutil import eval_at, eval_at_
 from sympy.abc import t, x, y
 
 eval_at(x + y, x=2)  # -> y + 2
 eval_at(4 - t / 2 + t**2 / 10, t=8)  # -> 32/5
+eval_at((t, t**2), t=3)  # -> (3, 9)
+eval_at_(t=3)((t, t**2))  # -> (3, 9)
 ```
 
-## `evalf_at(f, **bindings) -> float`
+## `evalf_at(f, **bindings) -> float | tuple[float, ...]`
 
-Substitute and numerically evaluate an expression. Non-expression results are
-rejected with `TypeError`; symbolic results that cannot be converted to a
-native float raise `ValueError` with the original conversion exception as the
-cause.
+Substitute and numerically evaluate an expression or each component of a
+vector. A vector returns a tuple of native floats. `evalf_at_` fixes the
+bindings in advance. A non-expression result raises `TypeError`. A value
+that cannot be converted to a native float raises `ValueError` with the
+original conversion exception as the cause.
 
-## `finite_at(f, **point) -> Expr`
+## `finite_at(f, **point) -> Expr | Vector`
 
-Like `eval_at`, but raises `ValueError` if the value is NaN or infinite at the
-point. The point is substituted before simplification, so removable
+Evaluate an expression or vector at the point. A vector returns a tuple of
+SymPy expressions. If any value is NaN or infinite, `finite_at` raises
+`ValueError`. The point is substituted before simplification, so removable
 singularities are rejected too.
 
 ```python
