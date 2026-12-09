@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from functools import wraps
 from itertools import combinations
-from typing import TypeIs, overload
+from typing import TypeIs, cast, overload
 
 import prairielearn as pl
 import sympy as sp
@@ -511,10 +511,10 @@ def perphat(v: VectorInput) -> Vector:
     return hat(perp(v))
 
 
-def crosshat(left: VectorInput, right: VectorInput) -> Vector:
+def crosshat(left: VectorInput, right: VectorInput) -> tuple[sp.Expr, sp.Expr, sp.Expr]:
     """Return the unit vector in the direction of ``left × right``.
 
     Apply :func:`hat` to the result of :func:`cross`. A zero cross product
     returns a zero vector.
     """
-    return hat(cross(left, right))
+    return cast(tuple[sp.Expr, sp.Expr, sp.Expr], hat(cross(left, right)))
