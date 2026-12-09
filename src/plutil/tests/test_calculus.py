@@ -16,6 +16,8 @@ from plutil.calculus import (
     derivative_,
     integrate,
     integrate_,
+    limit,
+    limit_,
     mean_value_theorem,
     parametric_derivative,
     secant_of,
@@ -286,6 +288,136 @@ def test_integrate_known_point_requires_matching_value_kind():
 def test_calculus_operations_preserve_empty_vectors():
     assert derivative((), d=x) == ()
     assert integrate((), d=x) == ()
+    assert limit((), var=x, val=0) == ()
+
+
+@pytest.mark.parametrize(
+    ("f", "val", "expected"),
+    [
+        (sympy.sin(x) / x, 0, 1),
+        ((x**2 - 1) / (x - 1), 1, 2),
+        (1 / x, sympy.oo, 0),
+        ((1 + 1 / x) ** x, sympy.oo, sympy.E),
+        (pl.sympy_to_json(sympy.sin(x) / x), 0, 1),
+    ],
+)
+def test_limit_scalar(f, val, expected):
+    assert limit(f, var=x, val=val) == expected
+    assert limit(f, var="x", val=val) == expected
+
+
+def test_limit_is_two_sided_by_default():
+    for direction in (None, "+-"):
+        with pytest.raises(ValueError, match="does not exist"):
+            limit(sympy.Abs(x) / x, var=x, val=0, dir=direction)
+    assert limit(1 / x**2, var=x, val=0) == sympy.oo
+
+
+@pytest.mark.parametrize(("direction", "expected"), [("+", sympy.oo), ("-", -sympy.oo)])
+def test_limit_one_sided(direction, expected):
+    assert limit(1 / x, var=x, val=0, dir=direction) == expected
+    assert limit(sympy.Abs(x) / x, var=x, val=0, dir=direction) == (
+        1 if direction == "+" else -1
+    )
+
+
+def test_limit_resolves_variable_names_with_assumptions():
+    positive_x = sympy.Symbol("x", positive=True)
+
+    assert limit(sympy.sqrt(positive_x**2) / positive_x, var="x", val=0) == 1
+
+
+def test_limit_unevaluated():
+    result = limit(sympy.sin(x) / x, var=x, val=0, evaluate=False)
+
+    assert result == sympy.Limit(sympy.sin(x) / x, x, 0, dir="+-")
+    assert result.doit() == 1
+    assert limit(1 / x, var=x, val=0, dir="-", evaluate=False) == sympy.Limit(
+        1 / x, x, 0, dir="-"
+    )
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        (sympy.sin(x) / x, 1 / x, 4),
+        [sympy.sin(x) / x, 1 / x, 4],
+        sympy.Tuple(sympy.sin(x) / x, 1 / x, 4),
+        (pl.sympy_to_json(sympy.sin(x) / x), pl.sympy_to_json(1 / x), 4),
+    ],
+)
+def test_limit_vector_inputs(vector):
+    result = limit(vector, var=x, val=0, dir="+")
+
+    assert result == (1, sympy.oo, 4)
+    assert isinstance(result, tuple)
+    assert all(isinstance(component, sympy.Expr) for component in result)
+
+
+def test_limit_vector_unevaluated_and_partial():
+    expected = (
+        sympy.Limit(sympy.sin(x) / x, x, 0, dir="+-"),
+        sympy.Limit(x**2, x, 0, dir="+-"),
+    )
+
+    assert limit((sympy.sin(x) / x, x**2), var=x, val=0, evaluate=False) == expected
+    assert limit_(var=x, val=0, evaluate=False)((sympy.sin(x) / x, x**2)) == expected
+
+
+@pytest.mark.parametrize(
+    ("var", "val"),
+    [
+        ((x, y), (1, 2)),
+        (["x", "y"], [1, 2]),
+        (sympy.Tuple(x, y), sympy.Tuple(1, 2)),
+        ((x, "y"), tuple(pl.sympy_to_json(sympy.Integer(v)) for v in (1, 2))),
+    ],
+)
+def test_limit_multivariable_continuous_point(var, val):
+    assert limit(x**2 + y, var=var, val=val) == 3
+    assert limit((x * y, x + y), var=var, val=val) == (2, 3)
+
+
+def test_limit_multivariable_unevaluated():
+    f = x * y / (x**2 + y**2)
+
+    assert limit(f, var=(x, y), val=(0, 0), evaluate=False) == sympy.Limit(
+        f, sympy.Tuple(x, y), sympy.Tuple(0, 0)
+    )
+
+
+def test_limit_multivariable_rejects_discontinuous_point():
+    with pytest.raises(NotImplementedError, match="evaluate=False"):
+        limit(x * y / (x**2 + y**2), var=(x, y), val=(0, 0))
+
+
+def test_limit_one_dimensional_vector_point_is_a_scalar_limit():
+    assert limit(sympy.sin(x) / x, var=(x,), val=(0,)) == 1
+    assert limit(x, var=(x,), val=(0,), evaluate=False) == sympy.Limit(
+        x, x, 0, dir="+-"
+    )
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error", "match"),
+    [
+        ({"var": (x, y), "val": 0}, TypeError, "both be scalars or both be vectors"),
+        ({"var": x, "val": (0, 0)}, TypeError, "both be scalars or both be vectors"),
+        (
+            {"var": (x, y), "val": (0,)},
+            ValueError,
+            r"matching dimensions \(got 2 and 1\)",
+        ),
+        ({"var": (), "val": ()}, ValueError, "at least one variable"),
+        ({"var": (x, y), "val": (0, 0), "dir": "+"}, ValueError, "dir"),
+        ({"var": (x, 1), "val": (0, 0)}, TypeError, r"var\[1\]"),
+    ],
+)
+def test_limit_rejects_incompatible_points(kwargs, error, match):
+    with pytest.raises(error, match=match):
+        limit(x, **kwargs)
+    with pytest.raises(error, match=match):
+        limit_(**kwargs)
 
 
 def test_tangent_of_through_differentiates_function_at_point():

@@ -485,6 +485,31 @@ def test_latex_dispatches_limits_to_lim_latex(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.mark.parametrize(
+    ("direction", "superscript"),
+    [("+", "^{+}"), ("-", "^{-}"), ("+-", "")],
+)
+def test_latex_renders_limit_direction(direction, superscript):
+    rendered = latex(sympy.Limit(x**2, x, 3, dir=direction))
+
+    assert rendered == rf"\displaystyle \lim_{{x \to 3{superscript}}} {{x^{{2}}}}"
+
+
+def test_lim_latex_omits_two_sided_symbol_direction():
+    rendered = lim_latex(var=x, val=3, dir=sympy.Symbol("+-"), body=x**2)
+
+    assert rendered == r"\displaystyle \lim_{x \to 3} {x^{2}}"
+
+
+def test_latex_renders_multivariable_limit():
+    limit = sympy.Limit(x**2 + y**2, sympy.Tuple(x, y), sympy.Tuple(0, 0))
+
+    assert latex(limit) == (
+        r"\displaystyle \lim_{\left(x, y\right) \to \left(0, 0\right)} "
+        r"{\left(x^{2} + y^{2}\right)}"
+    )
+
+
+@pytest.mark.parametrize(
     ("expr", "rendered"),
     [
         (n ** sympy.Rational(3, 2), r"\sqrt{n^{3}}"),

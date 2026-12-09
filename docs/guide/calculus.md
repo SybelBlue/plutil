@@ -209,6 +209,74 @@ integrate(
 )  # -> (x**2 + 3, x**3 + 4)
 ```
 
+### `limit(f, *, var, val, dir=None) -> Expr | Vector`
+
+Limit of `f` as `var` approaches `val`. The arguments match
+{py:func}`plutil.fmt.lim_latex`, so the same values can compute a limit and
+render it.
+
+```python
+from plutil.calculus import limit
+from sympy import oo, sin
+from sympy.abc import x
+
+limit(sin(x) / x, var=x, val=0)  # -> 1
+limit(1 / x, var=x, val=oo)  # -> 0
+```
+
+The limit is two-sided unless you pass `dir="+"` or `dir="-"`. SymPy's own
+`limit` defaults to the right-hand limit instead. `ValueError` is raised when
+the one-sided limits differ.
+
+```python
+limit(1 / x, var=x, val=0, dir="+")  # -> oo
+limit(1 / x, var=x, val=0, dir="-")  # -> -oo
+limit(abs(x) / x, var=x, val=0)  # raises ValueError
+```
+
+For a multivariable limit, pass a sequence of variables to `var` and a vector
+of the same dimension to `val`. `dir` must be `None`. SymPy cannot evaluate
+multivariable limits in general, so `limit` evaluates one only where `f` is
+continuous, by substituting the point. It raises `NotImplementedError` when
+`f` is not finite there; pass `evaluate=False` to get the unevaluated limit
+instead.
+
+```python
+from sympy.abc import y
+
+limit(x**2 + y, var=(x, y), val=(1, 2))  # -> 3
+limit(x * y / (x**2 + y**2), var=(x, y), val=(0, 0))  # raises NotImplementedError
+```
+
+Chained one-variable limits are not a substitute: both iterated limits of
+`x * y / (x**2 + y**2)` are `0`, but along `y = x` it approaches `1/2`, so the
+limit does not exist.
+
+Substitution assumes continuity. It returns the wrong value for a function
+that is finite at the point but discontinuous there, such as `sign(x) + y` at
+`(0, 0)`.
+
+`evaluate=False` returns a `sympy.Limit`, which {py:func}`plutil.fmt.latex`
+renders with `lim_latex`, including in the multivariable case:
+
+```python
+from plutil import latex
+
+latex(limit(x * y / (x**2 + y**2), var=(x, y), val=(0, 0), evaluate=False))
+# -> \displaystyle \lim_{\left(x, y\right) \to \left(0, 0\right)} {\dfrac{x y}{x^{2} + y^{2}}}
+```
+
+As with `derivative` and `integrate`, vector inputs are taken componentwise
+and return a tuple of SymPy expressions, and `limit_` returns a reusable
+callable with the same options. `limit_` checks the point right away.
+
+```python
+from plutil.calculus import limit_
+
+limit((sin(x) / x, x**2), var=x, val=0)  # -> (1, 0)
+limit_(var=x, val=0)(sin(x) / x)  # -> 1
+```
+
 ### `award_missing_constant_credit(lens, C="C", partial_score=0.8, feedback=None) -> bool`
 
 Grant partial credit when the student’s antiderivative is correct up to a missing

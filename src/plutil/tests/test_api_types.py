@@ -54,6 +54,8 @@ from plutil.calculus import (
     derivative_,
     integrate,
     integrate_,
+    limit,
+    limit_,
     parametric_derivative,
 )
 from plutil.choices import checkbox, multiple_choice
@@ -122,6 +124,10 @@ def test_expression_apis_return_sympy_expressions() -> None:
     assert_type(parametric_derivative(value, t=x, d=(x, x)), sympy.Expr)
     assert_type(integrate(value, d=x), sympy.Expr)
     assert_type(integrate_(d=x)(value), sympy.Expr)
+    assert_type(limit(value, var=x, val=0), sympy.Expr)
+    assert_type(limit(value, var="x", val=0, dir="+"), sympy.Expr)
+    assert_type(limit(value, var=(x, "y"), val=(0, 0)), sympy.Expr)
+    assert_type(limit_(var=x, val=0)(value), sympy.Expr)
     assert_type(eval_at(value, x=2), sympy.Expr)
     assert_type(evalf_at(value, x=2), float)
     assert_type(is_finite_real_number(value), bool)
@@ -303,6 +309,14 @@ def test_vector_calculus_returns_symbolic_vectors() -> None:
         integrate(vector, d=x, C=None, known_antideriv_point=(0, (1, 2))),
         tuple[sympy.Expr, ...],
     )
+    assert_type(limit(vector, var=x, val=0), tuple[sympy.Expr, ...])
+    assert_type(limit(vector, var=(x, "y"), val=(0, 0)), tuple[sympy.Expr, ...])
+    assert_type(limit_(var=x, val=0)(vector), tuple[sympy.Expr, ...])
+
+
+def test_limit_rejects_direction_for_multivariable_points() -> None:
+    with pytest.raises(ValueError, match="dir"):
+        limit(x, var=(x, "y"), val=(0, 0), dir="+")  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 
 def test_multiple_choice_lens_has_a_typed_boolean_award() -> None:
