@@ -13,9 +13,11 @@ from plutil.vectors import (
     cross,
     dot,
     hat,
+    is_perp,
     is_zero,
     normal,
     one,
+    perp,
     vec,
     zero,
 )
@@ -216,6 +218,50 @@ def test_cross_product_requires_three_dimensions(left, right) -> None:
         match="cross product requires two three-dimensional vectors",
     ):
         cross(left, right)
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [[3, 4], sp.Tuple(0, 0, 5), (0, 0, 0, pl.sympy_to_json(sp.Symbol("x")))],
+)
+def test_perp_returns_a_nonzero_orthogonal_vector(vector) -> None:
+    perpendicular = perp(vector)
+
+    assert len(perpendicular) == len(vector)
+    assert is_perp(vector, perpendicular)
+
+
+def test_perp_prefers_a_component_known_to_be_nonzero() -> None:
+    x = sp.Symbol("x")
+    perpendicular = perp((x, 0, 1))
+
+    assert are_orthogonal((0, 0, 1), tuple(c.subs(x, 0) for c in perpendicular))
+
+
+def test_perp_rejects_empty_vectors() -> None:
+    with pytest.raises(ValueError, match="perp requires a nonempty vector"):
+        perp(())
+
+
+def test_perp_rejects_nonzero_one_dimensional_vectors() -> None:
+    with pytest.raises(ValueError, match="perp requires at least two components"):
+        perp((1,))
+
+
+@pytest.mark.parametrize("n", [1, 3])
+def test_perp_returns_fresh_zero_vectors(n: int) -> None:
+    vector = zero(n)
+    perpendicular = perp(vector)
+
+    assert perpendicular == vector
+    assert perpendicular is not vector
+    assert perp(vector) is not perpendicular
+
+
+def test_perp_recognizes_symbolic_zero_vectors() -> None:
+    x = sp.Symbol("x")
+
+    assert perp((0, sp.sin(x) ** 2 + sp.cos(x) ** 2 - 1)) == zero(2)
 
 
 def test_vector_inputs_accept_sympy_and_serialized_tuples() -> None:
