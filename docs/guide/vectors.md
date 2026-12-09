@@ -103,8 +103,8 @@ is_perp((3, 4), (-4, 3))  # -> True
 
 ## Unit vectors
 
-`hat(vector)` divides a nonzero vector by its symbolic magnitude to produce a
-unit vector in the same direction. Its components accept the same parsed and
+{py:func}`~plutil.vectors.hat` divides a nonzero vector by its symbolic magnitude
+to produce a unit vector in the same direction. Its components accept the same parsed and
 serialized symbolic input forms as the other vector helpers. For convenience,
 a zero vector is returned as a zero vector instead of producing undefined
 components. An empty vector raises `ValueError`.
@@ -114,6 +114,20 @@ from plutil.vectors import hat
 
 hat((3, 4))  # -> (3/5, 4/5)
 hat((0, 0))  # -> (0, 0)
+```
+
+{py:func}`~plutil.vectors.perphat` applies {py:func}`~plutil.vectors.hat` to
+{py:func}`~plutil.vectors.perp`, and {py:func}`~plutil.vectors.crosshat` applies
+it to {py:func}`~plutil.vectors.cross`. {py:func}`~plutil.vectors.dothat` puts the
+scalar result of {py:func}`~plutil.vectors.dot` in a one-component tuple and
+applies {py:func}`~plutil.vectors.hat` to that tuple.
+
+```python
+from plutil.vectors import crosshat, dothat, perphat
+
+perphat((3, 4))  # -> (-4/5, 3/5)
+crosshat((2, 0, 0), (0, 3, 0))  # -> (0, 0, 1)
+dothat((3, 4), (-1, 0))  # -> (-1,)
 ```
 
 ## Surface normals

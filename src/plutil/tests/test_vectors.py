@@ -11,13 +11,16 @@ from plutil.vectors import (
     are_parallel,
     basis,
     cross,
+    crosshat,
     dot,
+    dothat,
     hat,
     is_perp,
     is_zero,
     normal,
     one,
     perp,
+    perphat,
     vec,
     zero,
 )
@@ -303,6 +306,22 @@ def test_hat_rejects_an_empty_vector() -> None:
         match="dot product requires nonempty vectors of equal dimension",
     ):
         hat(())
+
+
+def test_perphat_normalizes_the_perpendicular_vector() -> None:
+    assert perphat((3, 4)) == (sp.Rational(-4, 5), sp.Rational(3, 5))
+    assert perphat((0, 0)) == (0, 0)
+
+
+def test_crosshat_normalizes_the_cross_product() -> None:
+    assert crosshat((0, 0, 1), (4, 3, 0)) == (sp.Rational(-3, 5), sp.Rational(4, 5), 0)
+    assert crosshat((0, 0, 1), (0, 0, 2)) == (0, 0, 0)
+
+
+def test_dothat_normalizes_the_dot_product_as_a_one_component_vector() -> None:
+    assert dothat((3, 4), (1, 0)) == (1,)
+    assert dothat((3, 4), (-1, 0)) == (-1,)
+    assert dothat((3, 4), (-4, 3)) == (0,)
 
 
 def test_normal_returns_the_gradient_in_canonical_variable_order() -> None:
