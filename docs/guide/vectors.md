@@ -68,10 +68,10 @@ cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
 ```
 
 `is_zero(vector)` checks that a nonempty vector has all-zero components.
-`are_parallel(left, right)` and `are_orthogonal(left, right)` require nonempty
-vectors of the same dimension. Both relationship predicates return `False` for
-a zero vector because it has no direction, even though its dot product with
-every vector is zero.
+`are_parallel(left, right, *vectors)` and `are_orthogonal(left, right, *vectors)`
+check the relationship between every pair of vectors. Both require at least
+two vectors and return `False` if any vector is empty or zero or if dimensions
+differ.
 
 ```python
 from plutil import are_orthogonal, are_parallel
@@ -79,18 +79,19 @@ from plutil.vectors import is_zero
 from sympy.abc import x
 
 is_zero((x - x, 0))  # -> True
-are_parallel((1, 2, 3), (-2, -4, -6))  # -> True
+are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
 are_orthogonal((x, 1), (1, -x))  # -> True
+are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
 are_parallel((0, 0), (1, 2))  # -> False
 ```
 
 Parallel vectors may point in the same or opposite direction and may differ by
-any nonzero scaling. Mismatched dimensions return `False`.
+any nonzero scaling.
 
 `perp(vector)` returns a nonzero perpendicular vector for nonzero inputs in
 two or more dimensions. A zero vector returns a fresh zero tuple of the same
 dimension. Empty vectors and nonzero one-dimensional vectors raise `ValueError`.
-`is_perp(left, right)` is an alias for `are_orthogonal(left, right)`.
+`is_perp(left, right, *vectors)` is an alias for `are_orthogonal`.
 
 ```python
 from plutil.vectors import is_perp, perp
@@ -117,17 +118,17 @@ hat((0, 0))  # -> (0, 0)
 ```
 
 {py:func}`~plutil.vectors.perphat` applies {py:func}`~plutil.vectors.hat` to
-{py:func}`~plutil.vectors.perp`, and {py:func}`~plutil.vectors.crosshat` applies
-it to {py:func}`~plutil.vectors.cross`. {py:func}`~plutil.vectors.dothat` puts the
-scalar result of {py:func}`~plutil.vectors.dot` in a one-component tuple and
-applies {py:func}`~plutil.vectors.hat` to that tuple.
+the result of {py:func}`~plutil.vectors.perp` to produce a unit vector
+perpendicular to the input. {py:func}`~plutil.vectors.crosshat` applies
+{py:func}`~plutil.vectors.hat` to the result of {py:func}`~plutil.vectors.cross`
+to produce a unit vector in the direction of the cross product. Both return
+a zero vector when the result being normalized is zero.
 
 ```python
-from plutil.vectors import crosshat, dothat, perphat
+from plutil.vectors import crosshat, perphat
 
 perphat((3, 4))  # -> (-4/5, 3/5)
 crosshat((2, 0, 0), (0, 3, 0))  # -> (0, 0, 1)
-dothat((3, 4), (-1, 0))  # -> (-1,)
 ```
 
 ## Surface normals

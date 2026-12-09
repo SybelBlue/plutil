@@ -13,7 +13,6 @@ from plutil.vectors import (
     cross,
     crosshat,
     dot,
-    dothat,
     hat,
     is_perp,
     is_zero,
@@ -318,12 +317,6 @@ def test_crosshat_normalizes_the_cross_product() -> None:
     assert crosshat((0, 0, 1), (0, 0, 2)) == (0, 0, 0)
 
 
-def test_dothat_normalizes_the_dot_product_as_a_one_component_vector() -> None:
-    assert dothat((3, 4), (1, 0)) == (1,)
-    assert dothat((3, 4), (-1, 0)) == (-1,)
-    assert dothat((3, 4), (-4, 3)) == (0,)
-
-
 def test_normal_returns_the_gradient_in_canonical_variable_order() -> None:
     x, y, z = sp.symbols("x y z")
 
@@ -364,7 +357,12 @@ def test_normal_rejects_a_constant_surface_or_wrong_point_dimension() -> None:
 )
 def test_are_parallel_accepts_scalings_and_reversals(left, right) -> None:
     assert are_parallel(left, right)
-    assert are_parallel(right, left)
+    assert are_parallel(left=right, right=left)
+
+
+def test_are_parallel_checks_additional_vectors() -> None:
+    assert are_parallel((1, 2), (3, 6), (-2, -4), (5, 10))
+    assert not are_parallel((1, 2), (3, 6), (2, 1))
 
 
 def test_are_parallel_uses_symbolic_equality() -> None:
@@ -396,7 +394,28 @@ def test_are_parallel_rejects_invalid_or_nonparallel_vectors(left, right) -> Non
 )
 def test_are_orthogonal_accepts_two_and_three_dimensions(left, right) -> None:
     assert are_orthogonal(left, right)
-    assert are_orthogonal(right, left)
+    assert are_orthogonal(left=right, right=left)
+
+
+@pytest.mark.parametrize("predicate", [are_orthogonal, is_perp])
+def test_orthogonality_predicates_check_every_pair(predicate) -> None:
+    first = (1, 0, 0)
+    second = (0, 1, 0)
+
+    assert predicate(first, second, sp.Tuple(0, 0, 1))
+    assert not predicate(first, second, (0, 1, 1))
+
+
+@pytest.mark.parametrize(
+    ("predicate", "second"),
+    [(are_parallel, (2, 0)), (are_orthogonal, (0, 1)), (is_perp, (0, 1))],
+)
+def test_vector_relationships_reject_invalid_additional_vectors(
+    predicate, second
+) -> None:
+    assert not predicate((1, 0), second, ())
+    assert not predicate((1, 0), second, (0, 0))
+    assert not predicate((1, 0), second, (1, 0, 0))
 
 
 def test_are_orthogonal_uses_symbolic_equality() -> None:

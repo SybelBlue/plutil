@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from functools import wraps
+from itertools import combinations
 from typing import TypeIs, overload
 
 import prairielearn as pl
@@ -288,64 +289,67 @@ def is_zero(vector: VectorInput) -> bool:
     return _is_zero_vector(_sympify_vector(vector))
 
 
+def _have_valid_directions(vectors: tuple[Vector, ...]) -> bool:
+    dimension = len(vectors[0])
+    return (
+        dimension > 0
+        and all(len(vector) == dimension for vector in vectors)
+        and not any(_is_zero_vector(vector) for vector in vectors)
+    )
+
+
+def _parallel_directions(left: Vector, right: Vector) -> bool:
+    if len(left) == 3:
+        return _is_zero_vector(_cross_product(left, right))
+    return all(
+        eq(left[i] * right[j], left[j] * right[i])
+        for i in range(len(left))
+        for j in range(i + 1, len(left))
+    )
+
+
 def are_parallel(
     left: VectorInput,
     right: VectorInput,
+    *vectors: VectorInput,
 ) -> bool:
-    """Return whether two nonzero vectors are parallel.
+    """Return whether two or more vectors are pairwise parallel.
 
-    The vectors must be nonempty and have the same dimension. Parallel and
-    antiparallel vectors are accepted, but the zero vector is not considered
-    parallel to any vector. Invalid dimensions return ``False``.
+    All vectors must be nonempty, nonzero, and have the same dimension.
+    Parallel and antiparallel vectors are accepted. A zero vector or invalid
+    dimensions return ``False``.
     """
-    left_vector = _sympify_vector(left)
-    right_vector = _sympify_vector(right)
-    if (
-        not _same_nonzero_dimension(left_vector, right_vector)
-        or _is_zero_vector(left_vector)
-        or _is_zero_vector(right_vector)
-    ):
-        return False
-
-    if len(left_vector) == 3:
-        return _is_zero_vector(_cross_product(left_vector, right_vector))
-
-    return all(
-        eq(left_vector[i] * right_vector[j], left_vector[j] * right_vector[i])
-        for i in range(len(left_vector))
-        for j in range(i + 1, len(left_vector))
+    directions = tuple(_sympify_vector(vector) for vector in (left, right, *vectors))
+    return _have_valid_directions(directions) and all(
+        _parallel_directions(first, second)
+        for first, second in combinations(directions, 2)
     )
 
 
 def are_orthogonal(
     left: VectorInput,
     right: VectorInput,
+    *vectors: VectorInput,
 ) -> bool:
-    """Return whether two nonzero vectors are orthogonal.
+    """Return whether two or more vectors are pairwise orthogonal.
 
-    The vectors must be nonempty and have the same dimension. Although a zero
-    vector has zero dot product with every vector, it has no direction and is
-    not considered orthogonal by this predicate. Invalid dimensions return
-    ``False``.
+    All vectors must be nonempty, nonzero, and have the same dimension.
+    A zero vector or invalid dimensions return ``False``.
     """
-    left_vector = _sympify_vector(left)
-    right_vector = _sympify_vector(right)
-    if (
-        not _same_nonzero_dimension(left_vector, right_vector)
-        or _is_zero_vector(left_vector)
-        or _is_zero_vector(right_vector)
-    ):
-        return False
-
-    return eq(_dot_product(left_vector, right_vector), 0)
+    directions = tuple(_sympify_vector(vector) for vector in (left, right, *vectors))
+    return _have_valid_directions(directions) and all(
+        eq(_dot_product(first, second), 0)
+        for first, second in combinations(directions, 2)
+    )
 
 
 @wraps(are_orthogonal)
 def is_perp(
     left: VectorInput,
     right: VectorInput,
+    *vectors: VectorInput,
 ) -> bool:
-    return are_orthogonal(left, right)
+    return are_orthogonal(left, right, *vectors)
 
 
 def _broadly_equivalent(left: sp.Expr, right: sp.Expr) -> bool:
@@ -499,10 +503,18 @@ def hat(v: VectorInput) -> Vector:
 
 
 def perphat(v: VectorInput) -> Vector:
-    """Apply :func:`hat` to the result of :func:`perp`."""
+    """Return a unit vector perpendicular to ``v``.
+
+    Apply :func:`hat` to the result of :func:`perp`. A zero input returns a
+    zero vector.
+    """
     return hat(perp(v))
 
 
 def crosshat(left: VectorInput, right: VectorInput) -> Vector:
-    """Apply :func:`hat` to the result of :func:`cross`."""
+    """Return the unit vector in the direction of ``left × right``.
+
+    Apply :func:`hat` to the result of :func:`cross`. A zero cross product
+    returns a zero vector.
+    """
     return hat(cross(left, right))
