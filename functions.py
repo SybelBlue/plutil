@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from typing import Protocol, overload
 
 import sympy
 
@@ -13,6 +14,14 @@ from .common import (
     require_expr,
     var_to_symbol,
 )
+from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
+
+
+class _Evaluator[T](Protocol):
+    @overload
+    def __call__(self, f: ExprInput, /) -> T: ...
+    @overload
+    def __call__(self, f: VectorInput, /) -> tuple[T, ...]: ...
 
 
 def rearrange_eqn(
@@ -115,15 +124,30 @@ def domain(f: ExprInput, *, d: Variable) -> sympy.Set:
     return _require_set(sympy.Complement(sympy.S.Reals, singularities))
 
 
+@overload
 def eval_at(
     f: ExprInput, simplify: bool = True, **bindings: ExprInput | None
-) -> sympy.Expr:
-    """Evaluate ``f`` after substitution, returning a checked expression.
+) -> sympy.Expr: ...
+@overload
+def eval_at(
+    f: VectorInput, simplify: bool = True, **bindings: ExprInput | None
+) -> Vector: ...
+def eval_at(
+    f: ExprInput | VectorInput, simplify: bool = True, **bindings: ExprInput | None
+) -> sympy.Expr | Vector:
+    """Evaluate ``f`` after substitution.
+
+    A vector is evaluated componentwise and returned as a tuple of expressions.
 
     Raises:
-        TypeError: If the input, substitution result, or simplified result is
-            not a :class:`sympy.Expr`.
+        TypeError: If a scalar input or vector component cannot be parsed,
+            or if a result fails validation as a :class:`sympy.Expr`.
     """
+    if _is_vector_input(f):
+        return tuple(
+            _eval_at(component, simplify=simplify, bindings=bindings)
+            for component in _sympify_vector(f)
+        )
     return _eval_at(f, simplify=simplify, bindings=bindings)
 
 
@@ -142,18 +166,31 @@ def _eval_at(
     return res
 
 
-def eval_at_(**bindings: ExprInput | None) -> Callable[[ExprInput], sympy.Expr]:
+def eval_at_(**bindings: ExprInput | None) -> _Evaluator[sympy.Expr]:
     """Return a callable that evaluates its argument using the given bindings."""
     return lambda f: eval_at(f, simplify=True, **bindings)
 
 
-def evalf_at(f: ExprInput, **bindings: ExprInput | None) -> float:
+@overload
+def evalf_at(f: ExprInput, **bindings: ExprInput | None) -> float: ...
+@overload
+def evalf_at(f: VectorInput, **bindings: ExprInput | None) -> tuple[float, ...]: ...
+def evalf_at(
+    f: ExprInput | VectorInput, **bindings: ExprInput | None
+) -> float | tuple[float, ...]:
     """Evaluate ``f`` numerically after substituting the given bindings.
+
+    A vector is evaluated componentwise and returned as a tuple of floats.
 
     Raises:
         TypeError: If evaluation produces a non-expression SymPy object.
         ValueError: If the resulting expression cannot be converted to float.
     """
+    if _is_vector_input(f):
+        return tuple(
+            evalf_at(component, **bindings) for component in _sympify_vector(f)
+        )
+
     fn = _input_to_expr(f)
     out = require_expr(
         fn.evalf(
@@ -170,7 +207,7 @@ def evalf_at(f: ExprInput, **bindings: ExprInput | None) -> float:
         raise ValueError(f"Could not evaluate as float: {out}") from exc
 
 
-def evalf_at_(**bindings: ExprInput | None) -> Callable[[ExprInput], float]:
+def evalf_at_(**bindings: ExprInput | None) -> _Evaluator[float]:
     """Return a callable that evaluates its argument using the given bindings."""
     return lambda f: evalf_at(f, **bindings)
 
@@ -215,16 +252,33 @@ def _finish(expression: sympy.Expr, simplify: bool) -> sympy.Expr:
     return require_expr(sympy.simplify(expression)) if simplify else expression
 
 
-def finite_at(f: ExprInput, *, simplify: bool = True, **point: ExprInput) -> sympy.Expr:
+@overload
+def finite_at(
+    f: ExprInput, *, simplify: bool = True, **point: ExprInput
+) -> sympy.Expr: ...
+@overload
+def finite_at(
+    f: VectorInput, *, simplify: bool = True, **point: ExprInput
+) -> Vector: ...
+def finite_at(
+    f: ExprInput | VectorInput, *, simplify: bool = True, **point: ExprInput
+) -> sympy.Expr | Vector:
     """Evaluate ``f`` at ``point`` like :func:`eval_at`, rejecting non-finite values.
 
     The point is substituted before any simplification, so removable
     singularities such as ``(x**2 - 1) / (x - 1)`` at ``x=1`` are rejected.
+    A vector is evaluated componentwise and returned as a tuple of expressions.
 
     Raises:
         ValueError: If the value is NaN or infinite (including complex
             infinity) at ``point``.
     """
+    if _is_vector_input(f):
+        return tuple(
+            finite_at(component, simplify=simplify, **point)
+            for component in _sympify_vector(f)
+        )
+
     expression = _input_to_expr(f)
     coordinates = {
         _resolve_symbol(expression, name): _input_to_expr(value)

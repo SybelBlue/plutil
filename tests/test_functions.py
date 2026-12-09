@@ -2,18 +2,23 @@ from __future__ import annotations
 
 from typing import Any
 
+import prairielearn as pl
 import pytest
 import sympy
 from sympy.abc import s, t, x, y
 
 from plutil import (
+    VectorInput,
     domain,
+    eval_at,
+    eval_at_,
     evalf_at,
+    evalf_at_,
     finite_at,
     rearrange_eqn,
 )
 from plutil.common import eq
-from plutil.functions import eval_at, translate_through_
+from plutil.functions import translate_through_
 
 
 def test_domain_allows_complex_values_of_roots() -> None:
@@ -145,11 +150,41 @@ def test_eval_at_matches_symbols_with_assumptions() -> None:
     real_x = sympy.Symbol("x", real=True)
 
     assert eval_at(real_x**2 + 1, x=3) == 10
+    assert eval_at((real_x, x**2 + y), x=3, y=None) == (3, y + 9)
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        (x / 2, x**2),
+        [x / 2, x**2],
+        sympy.Tuple(x / 2, x**2),
+        (pl.sympy_to_json(x / 2), pl.sympy_to_json(x**2)),
+    ],
+)
+def test_evaluation_accepts_vector_inputs(vector: VectorInput) -> None:
+    expected = (sympy.Rational(3, 2), sympy.Integer(9))
+
+    assert eval_at(vector, x=3) == expected
+    assert eval_at_(x=3)(vector) == expected
+    assert finite_at(vector, x=3) == expected
+    assert evalf_at(vector, x=3) == (1.5, 9.0)
+    assert evalf_at_(x=3)(vector) == (1.5, 9.0)
+
+
+def test_symbolic_vector_evaluation_respects_simplify_false() -> None:
+    expr = (y**2 - 1) / (y - 1)
+    vector = (x + expr,)
+
+    assert eval_at(vector, x=0, simplify=False) == (expr,)
+    assert finite_at(vector, x=0, simplify=False) == (expr,)
+    assert eval_at(vector, x=0) == (y + 1,)
+    assert finite_at(vector, x=0) == (y + 1,)
 
 
 @pytest.mark.parametrize(
     "value",
-    [sympy.FiniteSet(1), sympy.true, sympy.Tuple(1, 2)],
+    [sympy.FiniteSet(1), sympy.true, sympy.Tuple(1, sympy.FiniteSet(2))],
 )
 def test_eval_at_rejects_non_expression_inputs(value: sympy.Basic) -> None:
     invalid: Any = value
@@ -188,9 +223,12 @@ def test_evalf_at_rejects_non_expression_evaluation_results() -> None:
         evalf_at(SetEvaluatingExpr())
 
 
-def test_evalf_at_wraps_non_numeric_conversion_errors() -> None:
+@pytest.mark.parametrize("expression", [x, (1, x)])
+def test_evalf_at_wraps_non_numeric_conversion_errors(
+    expression: sympy.Expr | VectorInput,
+) -> None:
     with pytest.raises(ValueError, match=r"Could not evaluate as float: x") as exc_info:
-        evalf_at(x)
+        evalf_at(expression)
 
     assert isinstance(exc_info.value.__cause__, TypeError)
 
@@ -223,6 +261,11 @@ def test_finite_at_rejects_non_finite_values(expression: sympy.Expr) -> None:
         finite_at(expression, x=0)
 
 
-def test_finite_at_rejects_removable_singularity():
+@pytest.mark.parametrize(
+    "expression", [(x**2 - 1) / (x - 1), (0, (x**2 - 1) / (x - 1))]
+)
+def test_finite_at_rejects_removable_singularity(
+    expression: sympy.Expr | VectorInput,
+) -> None:
     with pytest.raises(ValueError, match="not finite"):
-        finite_at((x**2 - 1) / (x - 1), x=1)
+        finite_at(expression, x=1)

@@ -63,7 +63,7 @@ from plutil.common import (
     eq,
     str_to_sympy,
 )
-from plutil.functions import eval_at, evalf_at
+from plutil.functions import eval_at, eval_at_, evalf_at, evalf_at_, finite_at
 from plutil.vectors import are_equivalent_parametric_lines, is_zero
 
 
@@ -123,7 +123,10 @@ def test_expression_apis_return_sympy_expressions() -> None:
     assert_type(integrate(value, d=x), sympy.Expr)
     assert_type(integrate_(d=x)(value), sympy.Expr)
     assert_type(eval_at(value, x=2), sympy.Expr)
+    assert_type(eval_at_(x=2)(value), sympy.Expr)
     assert_type(evalf_at(value, x=2), float)
+    assert_type(evalf_at_(x=2)(value), float)
+    assert_type(finite_at(value, x=2), sympy.Expr)
     assert_type(is_finite_real_number(value), bool)
     assert_type(is_finite_integer(value), bool)
     assert_type(fmt.mbool(value), Literal["true", "false"])
@@ -282,6 +285,16 @@ def test_vector_products_return_symbolic_values() -> None:
         tuple[sympy.Expr, sympy.Expr, sympy.Expr],
     )
     assert_type(normal(x**2, at=(2,)), tuple[sympy.Expr, ...])
+
+
+def test_vector_evaluation_returns_typed_tuples() -> None:
+    vector: VectorInput = (x, x**2)
+
+    assert_type(eval_at(vector, x=2), tuple[sympy.Expr, ...])
+    assert_type(eval_at_(x=2)(vector), tuple[sympy.Expr, ...])
+    assert_type(finite_at(vector, x=2), tuple[sympy.Expr, ...])
+    assert_type(evalf_at(vector, x=2), tuple[float, ...])
+    assert_type(evalf_at_(x=2)(vector), tuple[float, ...])
 
 
 def test_vector_calculus_returns_symbolic_vectors() -> None:
