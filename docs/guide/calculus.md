@@ -35,6 +35,31 @@ The callable returned by `derivative_` also accepts vector inputs.
 derivative((x**3, x**2), d=x)  # -> (3*x**2, 2*x)
 ```
 
+### `differential(f, *, d, evaluate=True) -> Expr`
+
+Compute the total differential of a scalar expression over the variables in
+`d`. Each variable contributes one first partial derivative multiplied by its
+differential symbol. Symbols outside `d` are held constant. `f` accepts a
+SymPy expression, a native number, or a serialized PrairieLearn expression.
+
+```python
+from plutil.calculus import d, differential
+from sympy.abc import x, y
+
+dx, dy = d(x), d(y)
+differential(x**2 * y, d=x)  # -> 2*x*y*dx
+assert differential(x**2 * y, d=(x, y)) == x * (2 * y * dx + x * dy)
+```
+
+Pass a name, a SymPy symbol, or a nonempty sequence of distinct variable names
+or symbols. Pass the original SymPy symbol when it carries assumptions.
+Generated names such as `dx` must be distinct from the variables in `d` and the
+free symbols in `f`. By default, SymPy simplifies the entire sum after
+evaluating the partial derivatives. This can factor expressions shared by
+multiple terms. Set `evaluate=False` to keep the partial derivatives and their
+sum unevaluated. The unevaluated sum stores its terms in `d` order. Call
+`.doit()` to evaluate the expression.
+
 ### `parametric_derivative(f_t, *, t, d, simplify=True) -> Expr`
 
 Differentiate the parametrized expression `f_t` along a coordinate parametrized

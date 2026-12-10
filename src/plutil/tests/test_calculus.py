@@ -12,8 +12,10 @@ from plutil.calculus import (
     approximate_area,
     arc_length_of,
     award_missing_constant_credit,
+    d,
     derivative,
     derivative_,
+    differential,
     integrate,
     integrate_,
     mean_value_theorem,
@@ -145,6 +147,65 @@ def test_parametric_derivative_simplification_modes(simplify, expected):
     )
 
     assert result == expected(t)
+
+
+def test_differential_single_variable():
+    assert differential(x**3, d="x") == 3 * x**2 * sympy.Symbol("dx")
+    assert differential(5, d=x) == 0
+
+
+def test_differential_sums_partial_derivatives_of_serialized_expression():
+    z = sympy.Symbol("z")
+    f = pl.sympy_to_json(z * x**2 * y)
+    result = differential(f, d=[x, "y"])
+
+    assert result.expand() == 2 * z * x * y * d(x) + z * x**2 * d(y)
+
+
+def test_differential_preserves_variable_assumptions():
+    positive_x = sympy.Symbol("x", positive=True)
+
+    assert differential(positive_x**2, d=positive_x) == 2 * positive_x * d(x)
+
+
+def test_differential_simplifies_evaluated_sum():
+    f = x**2 * y**2 * (sympy.sin(y) ** 2 + sympy.cos(y) ** 2)
+
+    assert differential(f, d=(x, y)) == 2 * x * y * (y * d(x) + x * d(y))
+
+
+@pytest.mark.parametrize("variables", [(x, y), (y, x)])
+def test_differential_unevaluated_preserves_variable_order(variables):
+    f = x**2 * y
+    result = differential(f, d=variables, evaluate=False)
+
+    assert result.args == tuple(
+        sympy.Derivative(f, variable) * d(variable) for variable in variables
+    )
+    assert sympy.simplify(result.doit()) == differential(f, d=(x, y))
+
+
+def test_differential_rejects_empty_sequence():
+    with pytest.raises(ValueError, match="at least one variable"):
+        differential(x, d=())
+
+
+@pytest.mark.parametrize("duplicate", ["x", sympy.Symbol("x", real=True)])
+def test_differential_rejects_duplicate_variable_names(duplicate):
+    with pytest.raises(ValueError, match="distinct variable names"):
+        differential(x, d=(x, duplicate))
+
+
+@pytest.mark.parametrize("dx", [sympy.Symbol("dx"), sympy.Symbol("dx", real=True)])
+def test_differential_rejects_generated_names_matching_input_variables(dx):
+    with pytest.raises(ValueError, match=r"`dx` conflicts with an input symbol name"):
+        differential(x, d=(x, dx))
+
+
+@pytest.mark.parametrize("dx", [sympy.Symbol("dx"), sympy.Symbol("dx", real=True)])
+def test_differential_rejects_generated_names_matching_free_symbols(dx):
+    with pytest.raises(ValueError, match=r"`dx` conflicts with an input symbol name"):
+        differential(x * dx, d=x)
 
 
 def test_integrate_indefinite_adds_constant():

@@ -52,6 +52,7 @@ from plutil.calculus import (
     approximate_area,
     derivative,
     derivative_,
+    differential,
     integrate,
     integrate_,
     parametric_derivative,
@@ -118,6 +119,7 @@ def test_expression_apis_return_sympy_expressions() -> None:
     assert_type(derivative(value, d=x), sympy.Expr)
     assert_type(derivative(value, d=(x, "x")), sympy.Expr)
     assert_type(derivative_(d=x)(value), sympy.Expr)
+    assert_type(differential(value, d=(x, "y")), sympy.Expr)
     assert_type(parametric_derivative(value, t=x, d=x), sympy.Expr)
     assert_type(parametric_derivative(value, t=x, d=(x, x)), sympy.Expr)
     assert_type(integrate(value, d=x), sympy.Expr)
