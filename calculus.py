@@ -151,6 +151,59 @@ def parametric_derivative(
     return _finish(result, simplify)
 
 
+def differential(
+    f: ExprInput,
+    *,
+    d: OneOrMore[Variable],
+    evaluate: bool = True,
+) -> sympy.Expr:
+    """Return the total differential of a scalar expression over ``d``.
+
+    Pass one variable or a sequence of variables as names or SymPy symbols.
+    Each variable contributes its first partial derivative multiplied by its
+    differential symbol, such as ``dx`` for ``x``. Other variables are held
+    constant. Pass the original SymPy symbol to retain its assumptions.
+
+    By default, the partial derivatives are evaluated and the resulting sum
+    is simplified as a whole. Set ``evaluate=False`` to leave the partial
+    derivatives and their sum unevaluated. The unevaluated sum stores its
+    terms in the order given by ``d``.
+
+    Raises:
+        ValueError: If ``d`` is empty, contains duplicate names, or generates
+            a differential symbol whose name matches a variable in ``d`` or
+            a free symbol in ``f``.
+    """
+    variables = tuple(map(var_to_symbol, _normalize_one_or_more(d)))
+    if not variables:
+        raise ValueError("`d` must name at least one variable")
+    variable_names = {variable.name for variable in variables}
+    if len(variable_names) != len(variables):
+        raise ValueError("`d` must contain distinct variable names")
+
+    expression = _input_to_expr(f)
+    used_names = variable_names | {
+        symbol.name
+        for symbol in expression.free_symbols
+        if isinstance(symbol, sympy.Symbol)
+    }
+    differential_symbols = tuple(map(_differential_symbol, variables))
+    for symbol in differential_symbols:
+        if symbol.name in used_names:
+            raise ValueError(
+                f"Differential symbol `{symbol.name}` conflicts with an input symbol name"
+            )
+
+    result = sympy.Add(
+        *(
+            sympy.Derivative(expression, variable, evaluate=evaluate) * symbol
+            for variable, symbol in zip(variables, differential_symbols, strict=True)
+        ),
+        evaluate=evaluate,
+    )
+    return _finish(result, simplify=evaluate)
+
+
 @overload
 def integrate(
     f: ExprInput,
@@ -376,9 +429,11 @@ def mean_value_theorem(
 
 
 def d(u: Variable) -> sympy.Symbol:
-    """Constructs `Symbol("d<u>")`"""
+    """Return the differential symbol for ``u``, such as ``dx`` for ``x``."""
     return sympy.Symbol(f"d{var_name(u)}")
 
+
+_differential_symbol = d
 
 type _Point2 = tuple[ExprLike, ExprLike]
 
