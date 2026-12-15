@@ -8,7 +8,7 @@ it at `serverFilesCourse/plutil` in your course so every question can import it.
 
 To pin a version, use the matching `course-vMAJOR.MINOR.PATCH` tag instead of
 the rolling branch. For example, use `course-v0.3.0` for the 0.3.0 course
-snapshot. See {doc}`releasing` for how source and course tags are paired.
+snapshot.
 
 ## Importing
 

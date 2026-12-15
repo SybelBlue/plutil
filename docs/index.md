@@ -57,5 +57,4 @@ guide/fabc
 :caption: Reference
 
 api
-releasing
 ```
