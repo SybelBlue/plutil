@@ -5,6 +5,7 @@ SymPy parsing and comparison, nested `data` access, partial credit,
 deterministic formatting, randomized parameters, and calculus helpers.
 
 New here? Start with {doc}`getting-started`.
+Browse the [plutil repository on GitHub](https://github.com/SybelBlue/plutil).
 
 ## Guide
 
