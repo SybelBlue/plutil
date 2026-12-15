@@ -135,7 +135,9 @@ vectors.is_perp((3, 4), (-4, 3))  # -> True
 {py:func}`~plutil.vectors.project` returns the component of `v` parallel to
 `onto`. {py:func}`~plutil.vectors.reject` returns the perpendicular remainder.
 {py:func}`~plutil.vectors.along` returns the signed scalar projection of `v`
-along `onto` for real vectors.
+along `onto` for real vectors. {py:func}`~plutil.vectors.away` returns the
+length of the perpendicular remainder, which for real vectors is the
+distance from `v` to the line spanned by `onto`.
 
 ```python
 from plutil import vectors
@@ -143,11 +145,23 @@ from plutil import vectors
 vectors.project((4, 2), onto=(1, 1))  # -> (3, 3)
 vectors.reject((4, 2), onto=(1, 1))  # -> (1, -1)
 vectors.along((4, 2), onto=(-1, -1))  # -> -3*sqrt(2)
+vectors.away((4, 2), onto=(1, 1))  # -> sqrt(2)
 ```
 
 The helpers use the same dot product as {py:func}`~plutil.vectors.dot`.
 Both vectors must be nonempty and have equal dimensions. A direction with
 `dot(onto, onto) == 0` raises `ValueError`.
+
+{py:func}`~plutil.vectors.projecthat` and {py:func}`~plutil.vectors.rejecthat`
+apply {py:func}`~plutil.vectors.hat` to the parallel and perpendicular
+components. For the corresponding scalars, see {py:func}`~plutil.vectors.along`
+and {py:func}`~plutil.vectors.away`, respectively. A zero component returns a
+zero vector.
+
+```python
+vectors.projecthat((4, 2), (1, 1))  # -> (sqrt(2)/2, sqrt(2)/2)
+vectors.rejecthat((4, 2), (1, 1))  # -> (sqrt(2)/2, -sqrt(2)/2)
+```
 
 ## Unit vectors
 
