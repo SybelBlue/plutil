@@ -22,9 +22,9 @@ from plutil.calculus import (
     parametric_derivative,
     secant,
     secant_,
-    tangent_line_of,
     tangent,
     tangent_,
+    tangent_line_of,
 )
 from plutil.common import eq
 from plutil.credit import award_missing_constant
@@ -38,6 +38,39 @@ def test_implicit_derivative_applies_the_chain_rule() -> None:
     expected = ((2 * x + y) * d("x") + x * d("y")) / d("t")
     assert eq(result, expected)
     assert implicit_derivative(x**2, (), d="t") == x**2
+
+
+def test_d_preserves_differential_symbols():
+    dx = sympy.Symbol("dx")
+    assert d(x) == d("x") == d(u=x) == dx
+    assert derivative(x, d=x) == 1
+
+
+def test_d_infers_the_actual_free_symbol():
+    parameter = sympy.Symbol("t", positive=True)
+    expression = parameter**2
+    assert d(expression) == 2 * parameter
+    assert d(expression, evaluate=False) == sympy.Derivative(expression, parameter)
+    assert d(pl.sympy_to_json(x**3)) == 3 * x**2
+
+
+def test_d_treats_constants_componentwise():
+    assert d(3) is sympy.S.Zero
+    assert d(sympy.Integral(x, (x, 0, 1))) is sympy.S.Zero
+    assert d((3, sympy.pi)) == (0, 0)
+    assert d(()) == ()
+
+
+@pytest.mark.parametrize("expression", [x + y, (x, y)])
+def test_d_requires_a_single_variable_across_the_input(expression):
+    with pytest.raises(ValueError, match="Cannot infer a differentiation variable"):
+        d(expression)
+
+
+def test_unevaluated_d_requires_a_variable_for_constants():
+    with pytest.raises(ValueError, match="Cannot infer a differentiation variable"):
+        d(3, evaluate=False)
+    assert derivative(3, d=x, evaluate=False) == sympy.Derivative(3, x)
 
 
 def test_derivative_single_variable():
@@ -81,6 +114,7 @@ def test_derivative_partial_accepts_sequence():
 def test_derivative_vector_inputs(vector):
     result = derivative(vector, d=x)
 
+    assert d(vector) == result
     assert result == (3 * x**2, sympy.cos(x), 0)
     assert isinstance(result, tuple)
     assert all(isinstance(component, sympy.Expr) for component in result)

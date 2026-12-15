@@ -5,6 +5,29 @@ Full API reference: {py:mod}`plutil.calculus`, {py:mod}`plutil.ode`,
 
 ## `plutil.calculus`
 
+### `d(u, *, evaluate=True) -> Symbol | Expr | Vector`
+
+Use `d` when the variable can be inferred. A bare symbol or variable name
+constructs a differential symbol. For a scalar expression or vector, `d` uses
+the sole free SymPy symbol across the input. Evaluated derivatives of constants
+are zero, componentwise for vectors.
+
+```python
+from plutil import calculus
+from sympy.abc import x
+
+calculus.d(x)  # -> dx
+calculus.d("x")  # -> dx
+calculus.d(x**2)  # -> 2*x
+calculus.d((x, x**2))  # -> (1, 2*x)
+calculus.d(3)  # -> 0
+```
+
+Use `evaluate=False` to keep an inferred derivative unevaluated. Use
+`calculus.derivative(f, d=x)` to choose a variable explicitly, including when
+the input has several free symbols or when you need an unevaluated derivative
+of a constant.
+
 ### `derivative(f, *, d) -> Expr | Vector`
 
 Symbolic derivative of `f` with respect to `d`.

@@ -406,9 +406,55 @@ def mean_value_theorem(
     return tuple(solutions), mean_val
 
 
-def d(u: Variable) -> sympy.Symbol:
-    """Return the differential symbol for ``u``, such as ``dx`` for ``x``."""
-    return sympy.Symbol(f"d{var_name(u)}")
+@overload
+def d(u: Variable) -> sympy.Symbol: ...
+@overload
+def d(u: ExprInput, *, evaluate: bool = True) -> sympy.Expr: ...
+@overload
+def d(u: VectorInput, *, evaluate: bool = True) -> Vector: ...
+def d(
+    u: str | ExprInput | VectorInput,
+    *,
+    evaluate: bool = True,
+) -> sympy.Expr | Vector:
+    """Return a differential symbol or differentiate with an inferred variable.
+
+    A bare variable name or SymPy symbol returns its differential symbol, such
+    as ``dx`` for ``x``. For expressions and vectors, use the sole free SymPy
+    symbol across the input. Evaluated derivatives of constants are zero.
+
+    Set ``evaluate=False`` to keep an inferred derivative unevaluated. Use
+    :func:`derivative` with ``d=`` to choose the variable explicitly.
+
+    Raises:
+        TypeError: If ``evaluate=False`` is passed with a bare name or symbol.
+        ValueError: If a differentiation variable is needed and the input
+            does not have exactly one free SymPy symbol.
+    """
+    if isinstance(u, (str, sympy.Symbol)):
+        if not evaluate:
+            raise TypeError("Use derivative(..., d=...) to differentiate a bare symbol")
+        return sympy.Symbol(f"d{var_name(u)}")
+
+    value = _sympify_vector(u) if _is_vector_input(u) else _input_to_expr(u)
+    components = value if isinstance(value, tuple) else (value,)
+    if not components:
+        return ()
+
+    symbols = {symbol for component in components for symbol in component.free_symbols}
+    if not symbols and evaluate:
+        return (
+            (sympy.S.Zero,) * len(components)
+            if isinstance(value, tuple)
+            else sympy.S.Zero
+        )
+
+    variable = next(iter(symbols), None)
+    if len(symbols) != 1 or not isinstance(variable, sympy.Symbol):
+        raise ValueError(
+            "Cannot infer a differentiation variable. Use derivative(..., d=...)."
+        )
+    return derivative(value, d=variable, evaluate=evaluate)
 
 
 _differential_symbol = d

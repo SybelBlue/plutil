@@ -33,8 +33,8 @@ from plutil import (
     cross,
     defmt,
     domain,
-    equivalence,
     dot,
+    equivalence,
     fmt,
     functions,
     is_finite_integer,
@@ -50,6 +50,7 @@ from plutil import (
 )
 from plutil.calculus import (
     approximate_area,
+    d,
     derivative,
     derivative_,
     differential,
@@ -65,7 +66,7 @@ from plutil.common import (
     str_to_sympy,
 )
 from plutil.functions import eval_at, eval_at_, evalf_at, evalf_at_, finite_at
-from plutil.vectors import same_parametric_line, is_zero
+from plutil.vectors import is_zero, same_parametric_line
 
 
 def test_rand_factory_preserves_generator_return_types() -> None:
@@ -112,10 +113,16 @@ def test_rand_numpy_generators_preserve_array_dtypes() -> None:
 def test_expression_apis_return_sympy_expressions() -> None:
     value: ExprLike = x**2 + 1
     conservative_value: sympy.Basic = x**2 + 1
+    symbol = sympy.Symbol("x")
 
     assert_type(to_expr(value), sympy.Expr)
     assert_type(to_expr(2), sympy.Expr)
     assert_type(require_expr(conservative_value), sympy.Expr)
+    assert_type(d(symbol), sympy.Symbol)
+    assert_type(d("x"), sympy.Symbol)
+    assert_type(d(u=symbol), sympy.Symbol)
+    assert_type(d(value), sympy.Expr)
+    assert_type(d(3), sympy.Expr)
     assert_type(derivative(value, d=x), sympy.Expr)
     assert_type(derivative(value, d=(x, "x")), sympy.Expr)
     assert_type(derivative_(d=x)(value), sympy.Expr)
@@ -302,6 +309,7 @@ def test_vector_evaluation_returns_typed_tuples() -> None:
 def test_vector_calculus_returns_symbolic_vectors() -> None:
     vector: VectorInput = (x, x**2)
 
+    assert_type(d(vector), tuple[sympy.Expr, ...])
     assert_type(derivative(vector, d=x), tuple[sympy.Expr, ...])
     assert_type(derivative([x, x**2], d=x), tuple[sympy.Expr, ...])
     assert_type(derivative(sympy.Tuple(x, x**2), d=x), tuple[sympy.Expr, ...])
