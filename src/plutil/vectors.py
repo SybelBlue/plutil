@@ -22,6 +22,7 @@ from .common import (
     ExprInput,
     ExprLike,
     Variable,
+    _finish,
     _input_to_expr,
     eq,
     require_expr,
@@ -240,6 +241,38 @@ def dot(
     if not _same_nonzero_dimension(left_vector, right_vector):
         raise ValueError("dot product requires nonempty vectors of equal dimension")
     return _dot_product(left_vector, right_vector)
+
+
+def norm(v: VectorInput, *, n: ExprLike = 2, evaluate: bool = True) -> sp.Expr:
+    """Return the symbolic ``n``-norm of a nonempty vector.
+
+    The default is the Euclidean norm. For a real order ``n >= 1``, the
+    norm is the ``n``th root of the sum of the component magnitudes raised
+    to ``n``. With ``n=sp.oo``, it is the largest component magnitude.
+
+    The result is simplified by default. Set ``evaluate=False`` to keep
+    the norm formula unevaluated.
+
+    Raises:
+        ValueError: If ``v`` is empty or the order is outside the supported range.
+    """
+    vector = _sympify_vector(v)
+    if not vector:
+        raise ValueError("norm requires a nonempty vector")
+
+    order = _input_to_expr(n)
+    magnitudes = (sp.Abs(component, evaluate=evaluate) for component in vector)
+    if order is sp.oo:
+        result = sp.Max(*magnitudes, evaluate=evaluate)
+    else:
+        if (order - 1).is_nonnegative is not True:
+            raise ValueError("norm order must be a real number at least 1 or sp.oo")
+        total = sp.Add(
+            *(sp.Pow(magnitude, order, evaluate=evaluate) for magnitude in magnitudes),
+            evaluate=evaluate,
+        )
+        result = sp.Pow(total, sp.S.One / order, evaluate=evaluate)
+    return _finish(result, simplify=evaluate)
 
 
 def _cross_product(

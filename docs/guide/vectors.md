@@ -125,6 +125,22 @@ vectors.is_perp((3, 4), (-4, 3))  # -> True
 
 ## Unit vectors
 
+{py:func}`~plutil.vectors.norm` returns the symbolic norm of a nonempty vector.
+The default `n=2` gives the Euclidean norm. Use a real order `n >= 1` or pass
+`n=sp.oo` for the largest absolute component. Set `evaluate=False` to keep
+the norm formula unevaluated. Call `.doit()` to evaluate it later.
+
+```python
+import sympy as sp
+
+from plutil import vectors
+
+vectors.norm((-3, 4))  # -> 5
+vectors.norm((-3, 4), n=1)  # -> 7
+vectors.norm((-3, 4), n=sp.oo)  # -> 4
+vectors.norm((-3, 4), evaluate=False)  # -> sqrt(Abs(-3)**2 + Abs(4)**2)
+```
+
 {py:func}`~plutil.vectors.hat` divides a nonzero vector by its symbolic magnitude
 to produce a unit vector in the same direction. Its components accept the same parsed and
 serialized symbolic input forms as the other vector helpers. For convenience,

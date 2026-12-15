@@ -12,6 +12,7 @@ from .common import (
     ExprInput,
     ExprLike,
     Variable,
+    _finish,
     _input_to_expr,
     require_expr,
     var_to_symbol,
@@ -272,10 +273,6 @@ def _require_finite(
 ) -> None:
     if value.has(*_NON_FINITE):
         raise ValueError(f"{what} is not finite at {dict(point)}: {value}")
-
-
-def _finish(expression: sympy.Expr, simplify: bool) -> sympy.Expr:
-    return require_expr(sympy.simplify(expression)) if simplify else expression
 
 
 @overload

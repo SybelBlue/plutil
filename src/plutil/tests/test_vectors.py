@@ -243,6 +243,63 @@ def test_dot_product_rejects_invalid_dimensions(left, right) -> None:
         dot(left, right)
 
 
+def test_norm_defaults_to_the_euclidean_norm() -> None:
+    assert vectors.norm((-3, 4)) == 5
+    assert vectors.norm((3 + 4 * sp.I, 12)) == 13
+
+
+def test_norm_simplifies_the_evaluated_result() -> None:
+    x = sp.Symbol("x", real=True)
+
+    assert vectors.norm((sp.cos(x), sp.sin(x))) == 1
+
+
+def test_norm_can_keep_the_finite_order_formula_unevaluated() -> None:
+    result = vectors.norm((-3, 4), evaluate=False)
+    terms = (
+        sp.Pow(sp.Abs(-3, evaluate=False), 2, evaluate=False),
+        sp.Pow(sp.Abs(4, evaluate=False), 2, evaluate=False),
+    )
+
+    assert result == sp.Pow(sp.Add(*terms, evaluate=False), sp.S.Half, evaluate=False)
+    assert result.doit() == 5
+
+
+def test_norm_accepts_other_finite_orders() -> None:
+    assert vectors.norm(sp.Tuple(-3, 4), n=1) == 7
+    assert vectors.norm((-1, 2), n=3) == sp.root(9, 3)
+    assert vectors.norm((-1, 1), n=sp.Rational(3, 2)) == 2 ** sp.Rational(2, 3)
+
+
+def test_infinity_norm_returns_the_largest_component_magnitude() -> None:
+    x = sp.Symbol("x")
+
+    assert vectors.norm((-5, 4), n=sp.oo) == 5
+    assert vectors.norm((pl.sympy_to_json(x), -4), n=sp.oo) == sp.Max(sp.Abs(x), 4)
+
+
+def test_infinity_norm_can_keep_the_maximum_unevaluated() -> None:
+    result = vectors.norm((-5, 4), n=sp.oo, evaluate=False)
+    expected = sp.Max(
+        sp.Abs(-5, evaluate=False), sp.Abs(4, evaluate=False), evaluate=False
+    )
+
+    assert result == expected
+    assert result.doit() == 5
+
+
+@pytest.mark.parametrize("n", [2, sp.oo])
+def test_norm_rejects_empty_vectors(n) -> None:
+    with pytest.raises(ValueError, match="norm requires a nonempty vector"):
+        vectors.norm((), n=n)
+
+
+@pytest.mark.parametrize("n", [0, sp.Rational(1, 2), -sp.oo, sp.I])
+def test_norm_rejects_invalid_orders(n) -> None:
+    with pytest.raises(ValueError, match="norm order must be"):
+        vectors.norm((1, 2), n=n)
+
+
 def test_cross_product_returns_a_symbolic_three_dimensional_vector() -> None:
     x = sp.Symbol("x")
 
