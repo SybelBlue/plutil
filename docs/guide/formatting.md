@@ -154,8 +154,9 @@ deprecated compatibility wrappers.
 
 Conversion is strict. Mapping keys must be strings, native floats must be
 finite, and unsupported leaves such as `Decimal`, `Path`, Python sets, and
-callables raise `TypeError` identifying their nested location. Lists and tuples
-both become lists in the result. To reverse the conversion, use
+callables raise `TypeError` identifying their nested location. Python sequences
+and SymPy tuples become lists with each component encoded recursively. To
+reverse the conversion, use
 [`defmt.json`](#decoding-with-defmtjson).
 
 Plutil's ordinary value records, including `Choice`, `ChoiceSet`,

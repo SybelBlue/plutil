@@ -564,9 +564,10 @@ def json(
     """Return ``value`` as a recursively JSON-compatible Python value.
 
     This returns Python data rather than JSON text. PrairieLearn-supported
-    scientific values are encoded with :func:`prairielearn.to_json`, mappings
-    and sequences are normalized recursively, and dataclass instances are
-    converted with :func:`dataclasses.asdict`.
+    scientific values are encoded with :func:`prairielearn.to_json`.
+    Mappings are normalized recursively, and sequences such as native vectors
+    and :class:`sympy.Tuple` become lists of encoded components. Dataclass
+    instances are converted with :func:`dataclasses.asdict`.
 
     Unsupported values raise :class:`TypeError` with their location in the
     input. Both PrairieLearn encoding versions default to their modern v2
@@ -654,7 +655,9 @@ def _json_value(
             )
         return result
 
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, (Sequence, sympy.Tuple)) and not isinstance(
+        value, (bytes, bytearray)
+    ):
         return [
             _json_value(
                 item,
