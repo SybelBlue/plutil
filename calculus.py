@@ -21,6 +21,7 @@ from .common import (
     NumberLike,
     OneOrMore,
     Variable,
+    _finish,
     _input_to_expr,
     _normalize_one_or_more,
     require_expr,
@@ -31,7 +32,6 @@ from .credit import award_missing_constant as _award_missing_constant
 from .credit import rule as _rule
 from .feedback import missing_constant as _missing_constant
 from .functions import (
-    _finish,
     _finite_at,
     _require_set,
     _resolve_symbol,

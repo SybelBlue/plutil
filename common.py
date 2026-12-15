@@ -326,6 +326,10 @@ def require_expr(value: sympy.Basic | Any) -> sympy.Expr:
     return value
 
 
+def _finish(expression: sympy.Expr, simplify: bool) -> sympy.Expr:
+    return require_expr(sympy.simplify(expression)) if simplify else expression
+
+
 def _input_to_expr(value: ExprInput, variables: OneOrMore[Variable] = ()) -> sympy.Expr:
     """Parse and validate an expression-only symbolic input."""
     parsed = to_expr(value, variables)
