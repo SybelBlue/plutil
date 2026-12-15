@@ -15,6 +15,7 @@ from plutil.calculus import (
     derivative,
     derivative_,
     differential,
+    extrema,
     implicit_derivative,
     integrate,
     integrate_,
@@ -447,6 +448,42 @@ def test_mean_value_theorem_rejects_zero_width_interval():
 def test_mean_value_theorem_rejects_reversed_interval():
     with pytest.raises(ValueError):
         mean_value_theorem(x**2, d=x, bounds=(2, 1))
+
+
+def test_extrema_returns_local_extrema_and_skips_stationary_inflections():
+    assert extrema(x**3 - 3 * x, d=x) == ((-1, 2), (1, -2))
+    assert extrema(f=x**3, d=x) == ()
+
+
+def test_extrema_accepts_a_precomputed_derivative():
+    t = sympy.Symbol("t", real=True)
+    assert extrema(df=3 * t**2 - 3, d="t") == ((-1, 2), (1, -2))
+    assert extrema(df=2 * t, d=t, t=sympy.Interval(-1, 2)) == (
+        (-1, 1),
+        (0, 0),
+        (2, 4),
+    )
+
+
+def test_extrema_prefers_the_function_when_both_are_given():
+    assert extrema(f=x**2 + 5, df=0, d=x) == ((0, 5),)
+
+
+def test_extrema_requires_a_function_or_derivative():
+    with pytest.raises(ValueError, match="At least one of f and df must be specified"):
+        extrema(d=x)
+
+
+def test_extrema_uses_named_domain_and_checks_closed_endpoints():
+    domain = sympy.Interval.Lopen(-2, 3)
+    assert extrema(x**2, d="x", x=domain) == ((0, 0), (3, 9))
+    assert extrema(x**2, d=x, x=domain, check_endpoints=False) == ((0, 0),)
+    assert extrema(x**2, d=x, x=sympy.Interval(0, 3), check_endpoints=False) == ()
+
+
+def test_extrema_finds_a_corner_with_nonzero_slopes():
+    real_x = sympy.Symbol("x", real=True)
+    assert extrema(sympy.Abs(real_x) + real_x / 2, d="x") == ((0, 0),)
 
 
 @pytest.mark.parametrize(
