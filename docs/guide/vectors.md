@@ -59,7 +59,9 @@ of operands. It repeats scalars across the vector dimension, and all vectors
 must be nonempty and have the same dimension. Pass `with_` to call a function
 with each group of SymPy expressions in operand order. The return value is a
 tuple of groups, or a tuple of callback results when `with_` is supplied.
-Scalar-only operands form one group.
+Scalar-only operands form one group. Set `with_index=True` to prepend a
+zero-based Python `int` to each group or pass it as the first argument to
+`with_`.
 
 `add`, `sub`, `mul`, and `div` use the same broadcasting rules and return a
 tuple of SymPy expressions. Each takes one or more operands, and `sub` and
@@ -70,6 +72,10 @@ from plutil import vectors
 
 vectors.zip((1, 2), 3)  # -> ((1, 3), (2, 3))
 vectors.zip(10, (1, 2), with_=lambda a, b: a - b)  # -> (9, 8)
+vectors.zip((10, 20), 3, with_index=True)  # -> ((0, 10, 3), (1, 20, 3))
+vectors.zip(
+    (10, 20), 3, with_index=True, with_=lambda i, a, b: a - i * b
+)  # -> (10, 17)
 vectors.add(1, (2, 3), (4, 5))  # -> (7, 9)
 vectors.mul((2, 3), 4)  # -> (8, 12)
 vectors.div(12, (2, 3), 2)  # -> (3, 2)

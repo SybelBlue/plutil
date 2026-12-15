@@ -12,7 +12,7 @@ import operator
 from collections.abc import Callable, Sequence
 from functools import reduce, wraps
 from itertools import combinations, repeat
-from typing import TypeIs, cast, overload
+from typing import Literal, TypeIs, cast, overload
 
 import prairielearn as pl
 import sympy as sp
@@ -35,6 +35,7 @@ type VectorLike = Sequence[ExprLike] | sp.Tuple
 """A native or SymPy tuple/sequence of expression values."""
 type VectorInput = Sequence[ExprInput] | sp.Tuple
 """A native or SymPy vector whose components may be symbolic JSON."""
+type _IndexedRow = tuple[int, *tuple[sp.Expr, ...]]
 type _ExpressionComparison = Callable[[sp.Expr, sp.Expr], bool]
 
 
@@ -139,20 +140,43 @@ def _sympify_vector(vector: VectorInput) -> Vector:
 
 
 @overload
-def zip(*vecs: ExprInput | VectorInput, with_: None = None) -> tuple[Vector, ...]: ...
+def zip(
+    *vecs: ExprInput | VectorInput,
+    with_: None = None,
+    with_index: Literal[False] = False,
+) -> tuple[Vector, ...]: ...
+@overload
+def zip(
+    *vecs: ExprInput | VectorInput,
+    with_: None = None,
+    with_index: Literal[True],
+) -> tuple[_IndexedRow, ...]: ...
+@overload
+def zip(
+    *vecs: ExprInput | VectorInput,
+    with_: None = None,
+    with_index: bool,
+) -> tuple[Vector, ...] | tuple[_IndexedRow, ...]: ...
 @overload
 def zip[Result](
-    *vecs: ExprInput | VectorInput, with_: Callable[..., Result]
+    *vecs: ExprInput | VectorInput,
+    with_: Callable[..., Result],
+    with_index: bool = False,
 ) -> tuple[Result, ...]: ...
 def zip[Result](
-    *vecs: ExprInput | VectorInput, with_: Callable[..., Result] | None = None
-) -> tuple[Vector, ...] | tuple[Result, ...]:
+    *vecs: ExprInput | VectorInput,
+    with_: Callable[..., Result] | None = None,
+    with_index: bool = False,
+) -> tuple[Vector, ...] | tuple[_IndexedRow, ...] | tuple[Result, ...]:
     """Combine corresponding components of vectors and broadcast scalars.
 
     With ``with_``, call it as ``with_(a, b, ...)`` for each component position
     and return its results in a tuple. The arguments are SymPy expressions in
     operand order. With the default ``None``, return the component groups as
     tuples. Scalar-only inputs form one group, and no inputs return ``()``.
+
+    With ``with_index=True``, prepend the zero-based Python integer index to
+    each group or pass it as the first argument to ``with_``.
 
     Raises:
         ValueError: If a vector is empty or vector dimensions differ.
@@ -169,6 +193,11 @@ def zip[Result](
         for value in vecs
     )
     groups = builtins.zip(*columns, strict=True)
+    if with_index:
+        indexed_groups = enumerate(groups)
+        if with_ is None:
+            return tuple((index, *group) for index, group in indexed_groups)
+        return tuple(with_(index, *group) for index, group in indexed_groups)
     if with_ is None:
         return tuple(groups)
     return tuple(with_(*group) for group in groups)

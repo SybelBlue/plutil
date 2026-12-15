@@ -190,6 +190,26 @@ def test_zip_passes_sympy_expressions_to_the_callback_in_operand_order() -> None
     assert vectors.zip(18, [2, 3], 4, with_=combine) == (True, False)
 
 
+def test_zip_prepends_indices_to_component_groups() -> None:
+    rows = vectors.zip((10, 20), 3, with_index=True)
+
+    assert rows == ((0, 10, 3), (1, 20, 3))
+    assert all(type(index) is int for index, *_ in rows)
+    assert vectors.zip(10, 3, with_index=True) == ((0, 10, 3),)
+    assert vectors.zip(with_index=True) == ()
+
+
+def test_zip_passes_indices_as_the_first_callback_argument() -> None:
+    def combine(index: int, a: sp.Expr, b: sp.Expr) -> sp.Expr:
+        assert type(index) is int
+        assert isinstance(a, sp.Expr)
+        assert isinstance(b, sp.Expr)
+        return a - index * b
+
+    assert vectors.zip((10, 20), 3, with_index=True, with_=combine) == (10, 17)
+    assert vectors.zip(with_index=True, with_=combine) == ()
+
+
 @pytest.mark.parametrize("operands", [(1, []), ([1], 2, (3, 4))])
 def test_zip_rejects_invalid_dimensions(operands) -> None:
     with pytest.raises(ValueError, match="nonempty vectors of equal dimension"):
