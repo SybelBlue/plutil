@@ -5,8 +5,8 @@ import prairielearn.sympy_utils as psu
 import pytest
 import sympy as sp
 
+from plutil import vectors
 from plutil.vectors import (
-    same_parametric_line,
     are_orthogonal,
     are_parallel,
     basis,
@@ -20,6 +20,7 @@ from plutil.vectors import (
     one,
     perp,
     perphat,
+    same_parametric_line,
     vec,
     zero,
 )
@@ -167,6 +168,49 @@ def test_basis_rejects_out_of_range_indices(n: int, i: int) -> None:
 def test_basis_rejects_noninteger_indices(i) -> None:
     with pytest.raises(TypeError, match="i must be a Python integer"):
         basis(i, n=3)
+
+
+def test_zip_broadcasts_symbolic_scalars_and_groups_components() -> None:
+    x = sp.Symbol("x")
+    serialized = pl.sympy_to_json(x)
+
+    assert vectors.zip(serialized, [1, serialized], sp.Tuple(3, 4)) == (
+        (x, 1, 3),
+        (x, x, 4),
+    )
+    assert vectors.zip(2, 3) == ((2, 3),)
+    assert vectors.zip() == ()
+
+
+def test_zip_passes_sympy_expressions_to_the_callback_in_operand_order() -> None:
+    def combine(a: sp.Expr, b: sp.Expr, c: sp.Expr) -> bool:
+        assert all(isinstance(component, sp.Expr) for component in (a, b, c))
+        return a / b - c == 5
+
+    assert vectors.zip(18, [2, 3], 4, with_=combine) == (True, False)
+
+
+@pytest.mark.parametrize("operands", [(1, []), ([1], 2, (3, 4))])
+def test_zip_rejects_invalid_dimensions(operands) -> None:
+    with pytest.raises(ValueError, match="nonempty vectors of equal dimension"):
+        vectors.zip(*operands)
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        (vectors.add, (19, 22)),
+        (vectors.sub, (5, 2)),
+        (vectors.mul, (144, 360)),
+        (vectors.div, (1, sp.Rational(2, 5))),
+    ],
+)
+def test_componentwise_arithmetic_broadcasts_operands(operation, expected) -> None:
+    assert operation(12, [2, 3], sp.Tuple(3, 5), 2) == expected
+
+
+def test_componentwise_arithmetic_with_only_scalars_returns_one_component() -> None:
+    assert vectors.div(1, 2) == (sp.Rational(1, 2),)
 
 
 def test_is_zero_vector_sympifies_components_and_handles_symbolic_zero() -> None:
