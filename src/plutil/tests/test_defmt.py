@@ -11,7 +11,7 @@ import sympy
 from sympy.abc import x
 
 from plutil import Choice, ChoiceSet, defmt, fmt
-from plutil.diffeq import OdeCheckResult
+from plutil.ode import OdeCheckResult
 
 
 def test_defmt_module_is_not_loaded_with_plutil_or_fmt() -> None:

@@ -10,26 +10,67 @@ from sympy.abc import x, y
 import plutil.lenses as lenses_mod
 from plutil.calculus import (
     approximate_area,
-    arc_length_of,
-    award_missing_constant_credit,
+    arc_length,
     d,
     derivative,
     derivative_,
     differential,
+    implicit_derivative,
     integrate,
     integrate_,
     mean_value_theorem,
     parametric_derivative,
-    secant_of,
-    secant_of_,
+    secant,
+    secant_,
+    tangent,
+    tangent_,
     tangent_line_of,
-    tangent_of,
-    tangent_of_,
 )
 from plutil.common import eq
+from plutil.credit import award_missing_constant
 from plutil.feedback import missing_constant
 from plutil.lenses import SympyQuestion
 from plutil.tests.helpers import question_data
+
+
+def test_implicit_derivative_applies_the_chain_rule() -> None:
+    result = implicit_derivative(x**2 + x * y, (x, y), d="t")
+    expected = ((2 * x + y) * d("x") + x * d("y")) / d("t")
+    assert eq(result, expected)
+    assert implicit_derivative(x**2, (), d="t") == x**2
+
+
+def test_d_preserves_differential_symbols():
+    dx = sympy.Symbol("dx")
+    assert d(x) == d("x") == d(u=x) == dx
+    assert derivative(x, d=x) == 1
+
+
+def test_d_infers_the_actual_free_symbol():
+    parameter = sympy.Symbol("t", positive=True)
+    expression = parameter**2
+    assert d(expression) == 2 * parameter
+    assert d(expression, evaluate=False) == sympy.Derivative(expression, parameter)
+    assert d(pl.sympy_to_json(x**3)) == 3 * x**2
+
+
+def test_d_treats_constants_componentwise():
+    assert d(3) is sympy.S.Zero
+    assert d(sympy.Integral(x, (x, 0, 1))) is sympy.S.Zero
+    assert d((3, sympy.pi)) == (0, 0)
+    assert d(()) == ()
+
+
+@pytest.mark.parametrize("expression", [x + y, (x, y)])
+def test_d_requires_a_single_variable_across_the_input(expression):
+    with pytest.raises(ValueError, match="Cannot infer a differentiation variable"):
+        d(expression)
+
+
+def test_unevaluated_d_requires_a_variable_for_constants():
+    with pytest.raises(ValueError, match="Cannot infer a differentiation variable"):
+        d(3, evaluate=False)
+    assert derivative(3, d=x, evaluate=False) == sympy.Derivative(3, x)
 
 
 def test_derivative_single_variable():
@@ -73,6 +114,7 @@ def test_derivative_partial_accepts_sequence():
 def test_derivative_vector_inputs(vector):
     result = derivative(vector, d=x)
 
+    assert d(vector) == result
     assert result == (3 * x**2, sympy.cos(x), 0)
     assert isinstance(result, tuple)
     assert all(isinstance(component, sympy.Expr) for component in result)
@@ -350,21 +392,21 @@ def test_calculus_operations_preserve_empty_vectors():
 
 
 def test_tangent_of_through_differentiates_function_at_point():
-    line = tangent_of(f=x**2, d=x, at=(2, 4))
+    line = tangent(f=x**2, d=x, at=(2, 4))
 
     assert eq(line, 4 * x - 4)
 
 
 def test_tangent_of_through_accepts_precomputed_derivative():
     t = sympy.Symbol("t")
-    line = tangent_of(df=3 * t**2, d=t, at=(2, 7))
+    line = tangent(df=3 * t**2, d=t, at=(2, 7))
 
     assert eq(line, 12 * t - 17)
 
 
 def test_tangent_of_through_supports_custom_output_variable_name():
     u = sympy.Symbol("u")
-    line = tangent_of(f=u**3, d=u, at=(1, 5), y0_name="v")
+    line = tangent(f=u**3, d=u, at=(1, 5), y0_name="v")
 
     assert eq(line, 3 * u + 2)
 
@@ -372,7 +414,7 @@ def test_tangent_of_through_supports_custom_output_variable_name():
 def test_tangent_of_through_requires_function_or_derivative():
     with pytest.raises(ValueError, match="At least one of f and df must be specified"):
         # This intentionally exercises runtime validation for an invalid call.
-        tangent_of(d=x, at=(2, 4))  # pyright: ignore[reportCallIssue]
+        tangent(d=x, at=(2, 4))  # pyright: ignore[reportCallIssue]
 
 
 def test_mean_value_theorem_returns_solutions_and_average_value():
@@ -478,9 +520,7 @@ def test_award_missing_constant_credit_grants_partial_credit(monkeypatch):
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_missing_constant_credit(
-        SympyQuestion(data, "answer", variables=["x"])
-    )
+    awarded = award_missing_constant(SympyQuestion(data, "answer", variables=["x"]))
 
     assert awarded is True
     assert data["partial_scores"]["answer"]["score"] == 0.8
@@ -502,7 +542,7 @@ def test_award_missing_constant_credit_accepts_custom_constant_name(monkeypatch)
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_missing_constant_credit(
+    awarded = award_missing_constant(
         SympyQuestion(data, "answer", variables=["x"]),
         C="K",
     )
@@ -523,7 +563,7 @@ def test_award_missing_constant_credit_skips_already_correct_answers(monkeypatch
 
     data = question_data(partial_scores={"answer": {"score": 1.0}})
 
-    assert award_missing_constant_credit(SympyQuestion(data, "answer")) is False
+    assert award_missing_constant(SympyQuestion(data, "answer")) is False
     assert calls == []
 
 
@@ -544,49 +584,48 @@ def test_award_missing_constant_credit_does_not_grant_credit_for_other_answers(
     )
 
     assert (
-        award_missing_constant_credit(SympyQuestion(data, "answer", variables=["x"]))
-        is False
+        award_missing_constant(SympyQuestion(data, "answer", variables=["x"])) is False
     )
     assert data["partial_scores"]["answer"]["score"] == 0.0
     assert len(calls) == 0
 
 
 def test_tangent_of_returns_tangent_line():
-    assert eq(tangent_of(x**2, x=1), 2 * x - 1)
+    assert eq(tangent(x**2, x=1), 2 * x - 1)
 
 
 def test_tangent_of_treats_unbound_symbols_as_constants():
-    assert eq(tangent_of(y * x**2, x=1), y * (2 * x - 1))
+    assert eq(tangent(y * x**2, x=1), y * (2 * x - 1))
 
 
 def test_tangent_of_with_several_bindings_returns_tangent_plane():
-    assert eq(tangent_of(x**2 + y**2, x=1, y=2), 2 * x + 4 * y - 5)
+    assert eq(tangent(x**2 + y**2, x=1, y=2), 2 * x + 4 * y - 5)
 
 
 def test_tangent_of_finds_symbols_with_assumptions():
     real_x = sympy.Symbol("x", real=True)
 
-    assert eq(tangent_of(real_x**2, x=1), 2 * real_x - 1)
+    assert eq(tangent(real_x**2, x=1), 2 * real_x - 1)
 
 
 def test_tangent_of_can_skip_simplification():
-    result = tangent_of(x**2, simplify=False, x=1)
+    result = tangent(x**2, simplify=False, x=1)
 
     assert result == 1 + 2 * (x - 1)
 
 
 def test_tangent_of_rejects_non_differentiable_point():
     with pytest.raises(ValueError, match="not finite"):
-        tangent_of(sympy.sqrt(x), x=0)
+        tangent(sympy.sqrt(x), x=0)
 
 
 def test_tangent_of_requires_a_point():
     with pytest.raises(TypeError, match="Bind at least one variable"):
-        tangent_of(x**2)
+        tangent(x**2)
 
 
 def test_tangent_of__builds_reusable_transformation():
-    tangent = tangent_of_(x=0)
+    tangent = tangent_(x=0)
 
     assert eq(tangent(sympy.exp(x)), x + 1)
     assert eq(tangent(sympy.sin(x)), x)
@@ -594,27 +633,27 @@ def test_tangent_of__builds_reusable_transformation():
 
 def test_tangent_of__requires_a_point_eagerly():
     with pytest.raises(TypeError, match="Bind at least one variable"):
-        tangent_of_()
+        tangent_()
 
 
 def test_secant_of_returns_secant_line():
-    assert eq(secant_of(x**2, x=(1, 3)), 4 * x - 3)
+    assert eq(secant(x**2, x=(1, 3)), 4 * x - 3)
 
 
 def test_secant_of_accepts_symbolic_endpoints():
     h = sympy.Symbol("h", nonzero=True)
 
-    assert eq(secant_of(x**2, x=(1, 1 + h)), 1 + (2 + h) * (x - 1))
+    assert eq(secant(x**2, x=(1, 1 + h)), 1 + (2 + h) * (x - 1))
 
 
 def test_secant_of_rejects_coincident_endpoints():
     with pytest.raises(ValueError, match="must be distinct"):
-        secant_of(x**2, x=(2, 2))
+        secant(x**2, x=(2, 2))
 
 
 def test_secant_of_rejects_non_finite_endpoint():
     with pytest.raises(ValueError, match="not finite"):
-        secant_of(1 / x, x=(0, 1))
+        secant(1 / x, x=(0, 1))
 
 
 @pytest.mark.parametrize(
@@ -623,11 +662,11 @@ def test_secant_of_rejects_non_finite_endpoint():
 )
 def test_secant_of_requires_one_pair_of_endpoints(endpoints: dict[str, Any]) -> None:
     with pytest.raises(TypeError, match="endpoints"):
-        secant_of(x**2, **endpoints)
+        secant(x**2, **endpoints)
 
 
 def test_secant_of__builds_reusable_transformation():
-    secant = secant_of_(x=(0, 2))
+    secant = secant_(x=(0, 2))
 
     assert eq(secant(x**2), 2 * x)
     assert eq(secant(x**3), 4 * x)
@@ -635,19 +674,19 @@ def test_secant_of__builds_reusable_transformation():
 
 def test_secant_of__validates_endpoints_eagerly():
     with pytest.raises(TypeError, match="endpoints"):
-        secant_of_(x=1)  # type: ignore[arg-type]
+        secant_(x=1)  # type: ignore[arg-type]
 
 
 def test_secant_of_parametric_curve():
     t = sympy.Symbol("t")
-    line = secant_of(x_t=t**2, y_t=t**3, t=(1, 2))
+    line = secant(x_t=t**2, y_t=t**3, t=(1, 2))
 
     assert eq(line, sympy.Rational(7, 3) * x - sympy.Rational(4, 3))
 
 
 def test_secant_of_parametric_circle():
     t = sympy.Symbol("t")
-    line = secant_of(x_t=sympy.cos(t), y_t=sympy.sin(t), t=(0, sympy.pi / 2))
+    line = secant(x_t=sympy.cos(t), y_t=sympy.sin(t), t=(0, sympy.pi / 2))
 
     assert eq(line, 1 - x)
 
@@ -655,21 +694,21 @@ def test_secant_of_parametric_circle():
 def test_secant_of_parametric_supports_custom_output_variable():
     t, u = sympy.symbols("t u")
 
-    assert eq(secant_of(x_t=2 * t, y_t=t**2, out_x="u", t=(0, 2)), u)
+    assert eq(secant(x_t=2 * t, y_t=t**2, out_x="u", t=(0, 2)), u)
 
 
 def test_secant_of_parametric_finds_symbols_with_assumptions():
     t = sympy.Symbol("t", positive=True)
 
     assert eq(
-        secant_of(x_t=t**2, y_t=t**3, t=(1, 2)),
+        secant(x_t=t**2, y_t=t**3, t=(1, 2)),
         sympy.Rational(7, 3) * x - sympy.Rational(4, 3),
     )
 
 
 def test_secant_of_parametric_can_skip_simplification():
     t = sympy.Symbol("t")
-    result = secant_of(x_t=t**2, y_t=t**3, simplify=False, t=(1, 2))
+    result = secant(x_t=t**2, y_t=t**3, simplify=False, t=(1, 2))
 
     assert eq(result, sympy.Rational(7, 3) * x - sympy.Rational(4, 3))
 
@@ -678,21 +717,21 @@ def test_secant_of_parametric_rejects_vertical_secant():
     t = sympy.Symbol("t")
 
     with pytest.raises(ZeroDivisionError, match="secant is vertical"):
-        secant_of(x_t=t**2, y_t=t, t=(-1, 1))
+        secant(x_t=t**2, y_t=t, t=(-1, 1))
 
 
 def test_secant_of_parametric_rejects_coincident_endpoints():
     t = sympy.Symbol("t")
 
     with pytest.raises(ValueError, match="distinct"):
-        secant_of(x_t=t**2, y_t=t**3, t=(2, 2))
+        secant(x_t=t**2, y_t=t**3, t=(2, 2))
 
 
 def test_secant_of_parametric_rejects_non_finite_endpoint():
     t = sympy.Symbol("t")
 
     with pytest.raises(ValueError, match="not finite"):
-        secant_of(x_t=t, y_t=1 / t, t=(0, 1))
+        secant(x_t=t, y_t=1 / t, t=(0, 1))
 
 
 @pytest.mark.parametrize(
@@ -710,7 +749,7 @@ def test_secant_of_rejects_mixed_or_incomplete_forms(
     kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(TypeError, match=message):
-        secant_of(**kwargs)
+        secant(**kwargs)
 
 
 @pytest.mark.parametrize("keyword", ["x_t", "y_t", "out_x"])
@@ -718,11 +757,11 @@ def test_secant_of__rejects_parametric_form_eagerly(keyword: str) -> None:
     with pytest.raises(
         TypeError, match=f"parametric form is not supported.*`{keyword}`"
     ):
-        secant_of_(**{keyword: x, "t": (0, 1)})
+        secant_(**{keyword: x, "t": (0, 1)})
 
 
 def test_tangent_line_of_is_deprecated_alias_for_through_form():
-    with pytest.warns(DeprecationWarning, match=r"tangent_of"):
+    with pytest.warns(DeprecationWarning, match=r"tangent"):
         line = tangent_line_of(f=x**2, d=x, at=(2, 4))
 
     assert eq(line, 4 * x - 4)
@@ -741,30 +780,30 @@ def test_tangent_of_rejects_mixed_or_incomplete_forms(
     kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(TypeError, match=message):
-        tangent_of(f=x**2, **kwargs)
+        tangent(f=x**2, **kwargs)
 
 
 def test_tangent_of__supports_through_form():
-    tangent = tangent_of_(d=x, at=(2, 4))
+    tangent = tangent_(d=x, at=(2, 4))
 
     assert eq(tangent(x**2), 4 * x - 4)
 
 
 def test_tangent_of__rejects_mixed_forms_eagerly():
     with pytest.raises(TypeError, match="not both"):
-        tangent_of_(d=x, at=(2, 4), x=1)  # pyright: ignore[reportArgumentType]
+        tangent_(d=x, at=(2, 4), x=1)  # pyright: ignore[reportArgumentType]
 
 
 def test_tangent_of_parametric_curve():
     t = sympy.Symbol("t")
-    line = tangent_of(x_t=t**2, y_t=t**3, t=1)
+    line = tangent(x_t=t**2, y_t=t**3, t=1)
 
     assert eq(line, sympy.Rational(3, 2) * x - sympy.Rational(1, 2))
 
 
 def test_tangent_of_parametric_circle():
     t = sympy.Symbol("t")
-    line = tangent_of(x_t=sympy.cos(t), y_t=sympy.sin(t), t=sympy.pi / 4)
+    line = tangent(x_t=sympy.cos(t), y_t=sympy.sin(t), t=sympy.pi / 4)
 
     assert eq(line, sympy.sqrt(2) - x)
 
@@ -772,19 +811,19 @@ def test_tangent_of_parametric_circle():
 def test_tangent_of_parametric_allows_horizontal_tangent():
     t = sympy.Symbol("t")
 
-    assert eq(tangent_of(x_t=t, y_t=t**2, t=0), 0)
+    assert eq(tangent(x_t=t, y_t=t**2, t=0), 0)
 
 
 def test_tangent_of_parametric_supports_custom_output_variable():
     t, u = sympy.symbols("t u")
 
-    assert eq(tangent_of(x_t=2 * t, y_t=t**2, out_x="u", t=1), u - 1)
+    assert eq(tangent(x_t=2 * t, y_t=t**2, out_x="u", t=1), u - 1)
 
 
 def test_tangent_of_parametric_accepts_output_symbol_with_assumptions():
     t = sympy.Symbol("t")
     real_x = sympy.Symbol("x", real=True)
-    line = tangent_of(x_t=2 * t, y_t=t**2, out_x=real_x, t=1)
+    line = tangent(x_t=2 * t, y_t=t**2, out_x=real_x, t=1)
 
     assert line.free_symbols == {real_x}
     assert eq(line, real_x - 1)
@@ -794,14 +833,14 @@ def test_tangent_of_parametric_finds_symbols_with_assumptions():
     t = sympy.Symbol("t", positive=True)
 
     assert eq(
-        tangent_of(x_t=t**2, y_t=t**3, t=1),
+        tangent(x_t=t**2, y_t=t**3, t=1),
         sympy.Rational(3, 2) * x - sympy.Rational(1, 2),
     )
 
 
 def test_tangent_of_parametric_can_skip_simplification():
     t = sympy.Symbol("t")
-    result = tangent_of(x_t=t**2, y_t=t**3, simplify=False, t=1)
+    result = tangent(x_t=t**2, y_t=t**3, simplify=False, t=1)
 
     assert eq(result, sympy.Rational(3, 2) * x - sympy.Rational(1, 2))
 
@@ -810,7 +849,7 @@ def test_tangent_of_parametric_rejects_vertical_tangent():
     t = sympy.Symbol("t")
 
     with pytest.raises(ZeroDivisionError, match="dx/dt is zero"):
-        tangent_of(x_t=t**2, y_t=t, t=0)
+        tangent(x_t=t**2, y_t=t, t=0)
 
 
 @pytest.mark.parametrize(
@@ -829,7 +868,7 @@ def test_tangent_of_parametric_rejects_mixed_or_incomplete_forms(
     kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(TypeError, match=message):
-        tangent_of(**kwargs)
+        tangent(**kwargs)
 
 
 @pytest.mark.parametrize("keyword", ["x_t", "y_t", "out_x"])
@@ -837,11 +876,11 @@ def test_tangent_of__rejects_parametric_form_eagerly(keyword: str) -> None:
     with pytest.raises(
         TypeError, match=f"parametric form is not supported.*`{keyword}`"
     ):
-        tangent_of_(**{keyword: x, "t": 1})
+        tangent_(**{keyword: x, "t": 1})
 
 
 def test_arc_length_of_graph_of_function():
-    length = arc_length_of(
+    length = arc_length(
         t=x, y_t=sympy.Rational(2, 3) * x ** sympy.Rational(3, 2), bounds=(0, 3)
     )
 
@@ -851,12 +890,12 @@ def test_arc_length_of_graph_of_function():
 def test_arc_length_of_defaults_x_t_to_parameter():
     t = sympy.Symbol("t")
 
-    assert eq(arc_length_of(t=t, y_t=2 * t, bounds=(0, 1)), sympy.sqrt(5))
+    assert eq(arc_length(t=t, y_t=2 * t, bounds=(0, 1)), sympy.sqrt(5))
 
 
 def test_arc_length_of_parametric_curve():
     t = sympy.Symbol("t")
-    length = arc_length_of(
+    length = arc_length(
         t=t, x_t=3 * sympy.cos(t), y_t=3 * sympy.sin(t), bounds=(0, 2 * sympy.pi)
     )
 
@@ -866,11 +905,11 @@ def test_arc_length_of_parametric_curve():
 def test_arc_length_of_accepts_precomputed_derivatives():
     t = sympy.Symbol("t")
 
-    assert eq(arc_length_of(t=t, dx_t=3, dy_t=4, bounds=(0, 2)), 10)
+    assert eq(arc_length(t=t, dx_t=3, dy_t=4, bounds=(0, 2)), 10)
 
 
 def test_arc_length_of_defaults_dx_t_to_one():
-    length = arc_length_of(t=x, dy_t=sympy.sqrt(x), bounds=(0, 3))
+    length = arc_length(t=x, dy_t=sympy.sqrt(x), bounds=(0, 3))
 
     assert eq(length, sympy.Rational(14, 3))
 
@@ -878,7 +917,7 @@ def test_arc_length_of_defaults_dx_t_to_one():
 def test_arc_length_of_without_bounds_adds_constant():
     t = sympy.Symbol("t")
 
-    assert eq(arc_length_of(t=t, dx_t=3, dy_t=4), 5 * t)
+    assert eq(arc_length(t=t, dx_t=3, dy_t=4), 5 * t)
 
 
 @pytest.mark.parametrize(
@@ -896,4 +935,4 @@ def test_arc_length_of_rejects_mixed_or_incomplete_forms(
     kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(TypeError, match=message):
-        arc_length_of(t=x, **kwargs)
+        arc_length(t=x, **kwargs)

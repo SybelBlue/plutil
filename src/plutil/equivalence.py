@@ -36,6 +36,7 @@ from sympy.polys.polyerrors import (
 )
 
 from . import rand
+from ._compat import deprecated_alias as _deprecated_alias
 from .common import (
     ExprInput,
     OneOrMore,
@@ -831,7 +832,7 @@ def _normalize_rational_residuals(
     return _RationalNormalization(tuple(normalized))
 
 
-def validate_implicit_polynomial_input(
+def validate_implicit_polynomial(
     lens: SympyQuestion,
     *,
     max_variables: int = _CAD_MAX_VARIABLES,
@@ -1102,7 +1103,7 @@ def _domain_condition(domains: Mapping[sp.Symbol, sp.Set]) -> Boolean:
     return sp.And(*conditions)
 
 
-def validate_implicit_expression_input(
+def validate_implicit(
     lens: SympyQuestion,
     *,
     condition: sp.Basic | bool = True,
@@ -1973,7 +1974,7 @@ def _check_powered_equivalence(
     )
 
 
-def check_implicit_equivalence(
+def check_implicit(
     reference: ExprInput | str,
     candidate: ExprInput | str | SympyQuestion,
     *,
@@ -2267,7 +2268,7 @@ def check_implicit_equivalence(
     )
 
 
-def grade_implicit_equivalence(
+def grade_implicit(
     lens: SympyQuestion,
     *,
     condition: sp.Basic | bool = True,
@@ -2304,7 +2305,7 @@ def grade_implicit_equivalence(
             f"correct answer for {lens.answers_name!r} must be a SymPy expression"
         )
 
-    result = check_implicit_equivalence(
+    result = check_implicit(
         correct,
         lens,
         variables=lens.variables,
@@ -2321,7 +2322,7 @@ def grade_implicit_equivalence(
     return result
 
 
-def equivalent(
+def check_numeric(
     a: sp.Expr,
     b: sp.Expr,
     *,
@@ -2369,9 +2370,9 @@ def equivalent(
         `arcsin`:
 
         >>> import sympy as sp
-        >>> from plutil.equivalence import equivalent
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equivalent(
+        >>> equivalence.check_numeric(
         ...     sp.asin(x) + sp.acos(x),
         ...     sp.pi / 2,
         ...     n=100,
@@ -2383,7 +2384,7 @@ def equivalent(
         continuous intervals:
 
         >>> k = sp.Symbol("k")
-        >>> equivalent(
+        >>> equivalence.check_numeric(
         ...     sp.sin(x + 2 * sp.pi * k),
         ...     sp.sin(x),
         ...     n=100,
@@ -2397,14 +2398,14 @@ def equivalent(
         Python variable holding that symbol has a different name:
 
         >>> displacement = sp.Symbol("x")
-        >>> equivalent(
+        >>> equivalence.check_numeric(
         ...     sp.sqrt(displacement**2),
         ...     displacement,
         ...     n=100,
         ...     x=sp.Interval(0, sp.oo),
         ... )
         True
-        >>> equivalent(
+        >>> equivalence.check_numeric(
         ...     sp.sqrt(displacement**2),
         ...     displacement,
         ...     n=100,
@@ -2415,7 +2416,7 @@ def equivalent(
         Expressions that differ at every point fail regardless of the sampled
         values:
 
-        >>> equivalent(x, x + x**2 + 1, n=100, x=sp.Reals)
+        >>> equivalence.check_numeric(x, x + x**2 + 1, n=100, x=sp.Reals)
         False
     """  # ruff:ignore[docstring-extraneous-exception] (propagated exception)
     variables = sorted(
@@ -2467,7 +2468,7 @@ def equivalent(
     return screening_size == n or check(n - screening_size)
 
 
-def equal_or_equivalent(
+def check_with_numeric_fallback(
     a: sp.Expr,
     b: sp.Expr,
     *,
@@ -2506,14 +2507,14 @@ def equal_or_equivalent(
 
     Examples:
         >>> import sympy as sp
-        >>> from plutil.equivalence import equal_or_equivalent
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equal_or_equivalent((x + 1) ** 2, x**2 + 2 * x + 1, x=sp.Reals)
+        >>> equivalence.check_with_numeric_fallback((x + 1) ** 2, x**2 + 2 * x + 1, x=sp.Reals)
         True
     """  # ruff:ignore[docstring-extraneous-exception] (propagated exceptions)
     with timeout_utils.SignalTimeout(seconds=symbolic_cutoff_secs):
         return eq(a, b)
-    return equivalent(
+    return check_numeric(
         a,
         b,
         n=n_checks,
@@ -2523,7 +2524,7 @@ def equal_or_equivalent(
     )
 
 
-def equivalent_and_equal(
+def check_numeric_then_symbolic(
     a: sp.Expr,
     b: sp.Expr,
     *,
@@ -2565,9 +2566,9 @@ def equivalent_and_equal(
 
     Examples:
         >>> import sympy as sp
-        >>> from plutil.equivalence import equivalent_and_equal
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equivalent_and_equal(
+        >>> equivalence.check_numeric_then_symbolic(
         ...     sp.sin(x) ** 2 + sp.cos(x) ** 2,
         ...     sp.Integer(1),
         ...     n_checks=100,
@@ -2576,7 +2577,7 @@ def equivalent_and_equal(
         True
     """  # ruff:ignore[docstring-extraneous-exception] (propagated exceptions)
     # fail fast (~1/3secs)
-    if not equivalent(
+    if not check_numeric(
         a,
         b,
         n=n_checks,
@@ -2590,5 +2591,26 @@ def equivalent_and_equal(
     with timeout_utils.SignalTimeout(seconds=symbolic_cutoff_secs):
         return eq(a, b)
 
-    # give full credit if check doesn't converge in time
+    # The symbolic check must finish successfully.
     return False
+
+
+validate_implicit_polynomial_input = _deprecated_alias(
+    __name__, "validate_implicit_polynomial_input", validate_implicit_polynomial
+)
+validate_implicit_expression_input = _deprecated_alias(
+    __name__, "validate_implicit_expression_input", validate_implicit
+)
+check_implicit_equivalence = _deprecated_alias(
+    __name__, "check_implicit_equivalence", check_implicit
+)
+grade_implicit_equivalence = _deprecated_alias(
+    __name__, "grade_implicit_equivalence", grade_implicit
+)
+equal_or_equivalent = _deprecated_alias(
+    __name__, "equal_or_equivalent", check_with_numeric_fallback
+)
+equivalent_and_equal = _deprecated_alias(
+    __name__, "equivalent_and_equal", check_numeric_then_symbolic
+)
+equivalent = _deprecated_alias(__name__, "equivalent", check_numeric)

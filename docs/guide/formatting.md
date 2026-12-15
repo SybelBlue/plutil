@@ -6,8 +6,7 @@ Full API reference: {py:mod}`plutil.fmt`, {py:mod}`plutil.defmt`, {py:mod}`pluti
 
 `plutil.fmt` formats finite real values as deterministic English strings. It
 accepts Python and NumPy real scalars, `Decimal` values, and numeric SymPy
-expressions. Arbitrary symbolic expressions remain the domain of `fmt.latex`,
-which is also available as the top-level `plutil.latex` export.
+expressions. Use `fmt.latex` to render arbitrary symbolic expressions.
 
 ```python
 from decimal import Decimal
@@ -48,6 +47,8 @@ are rendered:
 import sympy
 from sympy.abc import x
 
+from plutil import fmt
+
 power = x ** sympy.Rational(3, 2)
 
 fmt.latex(power)  # r"\sqrt{x^{3}}"
@@ -68,7 +69,6 @@ replace `True` with `ratio_power_style="radical"` and `False` with
 The `fmt.lim_latex` formatter accepts matching coordinate
 sequences for multivariable limits. Python sequences and `sympy.Tuple` values
 are supported; both `var` and `val` must be nonempty and have the same length.
-It is also available as the top-level `plutil.lim_latex` export.
 
 ```python
 from sympy.abc import x, y
@@ -282,10 +282,11 @@ from booleans that `fmt.mustache` converted.
 
 ## Exact decimal symbolic input
 
-`parse_symbolic_decimals` is an opt-in helper for `pl-symbolic-input`. Call it
-from the question's `parse(data)` function after the element has parsed the
-submission. It reads `raw_submitted_answers`, checks every decimal token before
-SymPy can simplify it, and stores PrairieLearn symbolic JSON for grading.
+`symbolic_decimals.parse` is an opt-in helper for
+`pl-symbolic-input`. Call it from the question's `parse(data)` function after
+the element has parsed the submission. It reads `raw_submitted_answers`, checks
+every decimal token before SymPy can simplify it, and stores PrairieLearn
+symbolic JSON for grading.
 
 ```html
 <pl-symbolic-input answers-name="expression" variables="x"></pl-symbolic-input>
@@ -293,11 +294,12 @@ SymPy can simplify it, and stores PrairieLearn symbolic JSON for grading.
 
 ```python
 # server.py
-from plutil import SympyQuestion, parse_symbolic_decimals
+from plutil import SympyQuestion, symbolic_decimals
 
 
 def parse(data):
-    parse_symbolic_decimals(SympyQuestion(data, "expression", variables="x"))
+    lens = SympyQuestion(data, "expression", variables="x")
+    symbolic_decimals.parse(lens)
 ```
 
 `max_mantissa_digits` defaults to `3` and counts **digits after the decimal

@@ -13,7 +13,6 @@ import plutil.common as common_mod
 from plutil.common import (
     eq,
     getrec,
-    give_triviality_feedback,
     hypot,
     is_trivial,
     json_to_sympy,
@@ -23,6 +22,7 @@ from plutil.common import (
     str_to_sympy,
     truncate_to_significant_digits,
 )
+from plutil.feedback import set_if_trivial
 from plutil.fmt import latex, lim_latex
 from plutil.lenses import Question, SympyQuestion
 from plutil.tests.helpers import question_data
@@ -104,20 +104,18 @@ def test_is_trivial_constant_in_multiple_variables(value, expected):
 def test_give_triviality_feedback_sets_feedback_only_when_trivial():
     lens = Question(question_data(), "answer")
 
-    assert give_triviality_feedback(lens, x**2 + 1, constant_in=x) is False
+    assert set_if_trivial(lens, x**2 + 1, constant_in=x) is False
     assert lens.feedback is None
 
-    assert give_triviality_feedback(lens, x**2 + 1, constant_in=y) is True
+    assert set_if_trivial(lens, x**2 + 1, constant_in=y) is True
     assert lens.feedback == (
         "Your answer was not used in the calculation of later values."
     )
 
-    assert (
-        give_triviality_feedback(lens, x, min_terms=2, feedback="Too simple.") is True
-    )
+    assert set_if_trivial(lens, x, min_terms=2, feedback="Too simple.") is True
     assert lens.feedback == "Too simple."
 
-    assert give_triviality_feedback(lens, x, min_terms=2, feedback=None) is True
+    assert set_if_trivial(lens, x, min_terms=2, feedback=None) is True
     assert lens.feedback == "Too simple."
 
 

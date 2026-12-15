@@ -153,14 +153,14 @@ domain of the expressions.
 
 ## Checking submitted function names
 
-{py:func}`plutil.function_names` structurally inspects the applied functions in
+{py:func}`plutil.functions.names` structurally inspects the applied functions in
 an expression. This is more reliable than searching rendered LaTeX when a
 grader needs to require a particular function vocabulary:
 
 ```python
-from plutil import function_names
+from plutil import functions
 
-if function_names(submitted) != {"sin", "cos"}:
+if functions.names(submitted) != {"sin", "cos"}:
     question.set_rich_score(
         0,
         feedback="Rewrite each function using only sine and cosine.",
@@ -168,5 +168,5 @@ if function_names(submitted) != {"sin", "cos"}:
 ```
 
 For variants whose rewrite uses only one of sine or cosine, save
-`sorted(function_names(variant.rewritten))` in `data["params"]` during
+`sorted(functions.names(variant.rewritten))` in `data["params"]` during
 generation and compare the submission with that stored set during grading.

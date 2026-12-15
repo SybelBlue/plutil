@@ -10,7 +10,7 @@
    plutil.choices
    plutil.common
    plutil.defmt
-   plutil.diffeq
+   plutil.credit
    plutil.equivalence
    plutil.fabc
    plutil.feedback
@@ -19,7 +19,7 @@
    plutil.vectors
    plutil.lenses
    plutil.obfuscations
-   plutil.partial_credit
+   plutil.ode
    plutil.rand
    plutil.sets
    plutil.symbolic_decimals

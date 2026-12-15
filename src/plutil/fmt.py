@@ -97,6 +97,7 @@ __all__: Final[tuple[str, ...]] = (
     "SIPrefix",
     "SignDisplay",
     "UncertaintyStyle",
+    "count_in_latex",
     "currency",
     "json",
     "latex",
@@ -279,6 +280,17 @@ def latex(
         return rendered.replace(r"\log", r"\ln")
 
     return rendered.replace(r"\log", rf"\log_{{{sympy.latex(parsed_log_base)}}}")
+
+
+def count_in_latex(
+    value: LatexableValue | None,
+    *substrings: str,
+) -> int:
+    """Count occurrences of LaTeX fragments in a submitted symbolic answer."""
+    if value is None:
+        return 0
+    rendered = latex(value, reparse=False, ratio_power_style="stacked")
+    return sum(rendered.count(substring) for substring in substrings)
 
 
 def _is_ratio_power(value: sympy.Basic) -> bool:

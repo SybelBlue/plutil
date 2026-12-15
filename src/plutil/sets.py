@@ -3,6 +3,7 @@ from typing import Literal
 
 import sympy as sp
 
+from ._compat import deprecated_alias as _deprecated_alias
 from .lenses import SympyQuestion
 from .rand.sp import Domain
 
@@ -22,7 +23,7 @@ def _finite_set_values(value: sp.Set) -> tuple[sp.Basic, ...] | None:
     return values
 
 
-def reject_non_sympy_set_input(
+def reject_non_set(
     lens: SympyQuestion,
     *,
     mode: Literal["all", "finite-set-only", "interval-only"] = "all",
@@ -56,7 +57,7 @@ def reject_non_sympy_set_input(
     return True
 
 
-def reject_set_outside_domain(
+def reject_outside_domain(
     lens: SympyQuestion,
     domain: Domain,
     *,
@@ -149,7 +150,7 @@ def _value_is_outside_domain(
     return membership is not sp.true
 
 
-def grade_sympy_set(lens: SympyQuestion) -> bool:
+def grade_finite(lens: SympyQuestion) -> bool:
     """Score a finite set by the fraction of correct elements submitted.
 
     Extra submitted elements reduce the score by an inverse-square-root guessing
@@ -178,3 +179,12 @@ def grade_sympy_set(lens: SympyQuestion) -> bool:
     guessing_factor = math.sqrt(1 / (1 + extra_count))
     lens.score = guessing_factor * raw_score
     return True
+
+
+reject_non_sympy_set_input = _deprecated_alias(
+    __name__, "reject_non_sympy_set_input", reject_non_set
+)
+reject_set_outside_domain = _deprecated_alias(
+    __name__, "reject_set_outside_domain", reject_outside_domain
+)
+grade_sympy_set = _deprecated_alias(__name__, "grade_sympy_set", grade_finite)

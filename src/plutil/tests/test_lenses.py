@@ -5,6 +5,7 @@ import sympy as sp
 
 import plutil.lenses as lenses_mod
 from plutil.common import eq
+from plutil.credit import set_group_score
 from plutil.lenses import (
     BaseQuestion,
     JsonValue,
@@ -13,7 +14,6 @@ from plutil.lenses import (
     Params,
     Question,
     SympyQuestion,
-    set_group_rich_score,
 )
 from plutil.tests.helpers import question_data
 
@@ -350,7 +350,7 @@ def test_set_group_rich_score_applies_full_or_partial_score_with_feedback(
         }
     )
 
-    changed = set_group_rich_score(
+    changed = set_group_score(
         [Question(data, "x"), SympyQuestion(data, "y")],
         score,
         feedback="Consistent components",
@@ -382,7 +382,7 @@ def test_set_group_rich_score_preserves_higher_component_by_component(
         }
     )
 
-    changed = set_group_rich_score(
+    changed = set_group_score(
         [Question(data, "higher"), Question(data, "lower")],
         0.6,
         feedback="Group feedback",
@@ -415,7 +415,7 @@ def test_set_group_rich_score_returns_false_when_every_score_is_preserved(
         }
     )
 
-    changed = set_group_rich_score(
+    changed = set_group_score(
         [Question(data, "equal"), Question(data, "higher")],
         0.6,
         preserve_higher=True,
@@ -435,7 +435,7 @@ def test_set_group_rich_score_empty_group_returns_false(monkeypatch) -> None:
         lenses_mod.pl, "set_weighted_score_data", lambda data: calls.append(data)
     )
 
-    assert set_group_rich_score([], 1.0, feedback="Unused") is False
+    assert set_group_score([], 1.0, feedback="Unused") is False
     assert calls == []
 
 
@@ -447,7 +447,7 @@ def test_set_group_rich_score_scores_repeated_component_once(monkeypatch) -> Non
     data = question_data(partial_scores={"x": {"score": 0.0, "weight": 5}})
     lens = Question(data, "x")
 
-    changed = set_group_rich_score(
+    changed = set_group_score(
         [lens, lens, Question(data, "x")],
         0.5,
         feedback="One write",

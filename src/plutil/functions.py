@@ -7,8 +7,10 @@ from typing import Protocol, overload
 
 import sympy
 
+from ._compat import deprecated_alias as _deprecated_alias
 from .common import (
     ExprInput,
+    ExprLike,
     Variable,
     _input_to_expr,
     require_expr,
@@ -24,7 +26,7 @@ class _Evaluator[T](Protocol):
     def __call__(self, f: VectorInput, /) -> tuple[T, ...]: ...
 
 
-def rearrange_eqn(
+def rearrange(
     equation: sympy.Basic | None = None,
     *,
     isolate: Variable | None = None,
@@ -34,7 +36,7 @@ def rearrange_eqn(
 
     Pass a SymPy equality with an explicit ``isolate`` variable, or use one
     keyword argument to define the equation. The keyword form infers the sole
-    variable on the right-hand side. For example, ``rearrange_eqn(x=t + 1)``
+    variable on the right-hand side. For example, ``rearrange(x=t + 1)``
     returns ``x - 1``.
 
     Linear equations use :func:`sympy.solve_linear`. Other equations fall back
@@ -97,6 +99,30 @@ def rearrange_eqn(
             f"Expected exactly one solution for {symbol}, got {len(solutions)}"
         )
     return require_expr(solutions[0][symbol])
+
+
+def names(value: ExprLike | None) -> frozenset[str]:
+    """Return the names of applied SymPy functions in an expression.
+
+    Function names are collected structurally rather than from rendered LaTeX,
+    so nested and undefined functions are included. Numeric values and ``None``
+    contain no applied functions.
+
+    Examples:
+        >>> from plutil import functions
+        >>> import sympy
+        >>> x = sympy.Symbol("x")
+        >>> functions.names(sympy.sin(sympy.exp(x))) == frozenset({"exp", "sin"})
+        True
+        >>> functions.names(1)
+        frozenset()
+    """
+    if value is None:
+        return frozenset()
+    expression = _input_to_expr(value)
+    return frozenset(
+        str(function.func) for function in expression.atoms(sympy.Function)
+    )
 
 
 def _require_set(value: object) -> sympy.Set:
@@ -355,3 +381,6 @@ def scale_through_(
             f"`{y0_name}` not found in bindings. Set the output variable in bindings or change y0_name."
         )
     return lambda f: scale_through(f, y0_name=y0_name, **bindings)
+
+
+rearrange_eqn = _deprecated_alias(__name__, "rearrange_eqn", rearrange)

@@ -2,6 +2,9 @@
 
 Full API reference: {py:mod}`plutil.common`.
 
+Access the shared helpers in this guide through `plutil`. Import symbolic types
+such as `ExprInput` and `SympyInput` directly from `plutil`.
+
 ## Core symbolic types
 
 The public symbolic types distinguish expression-only APIs from APIs that also
@@ -21,7 +24,7 @@ type SympyInput = ExprInput | SetInput
 Calculus and evaluation helpers accept `ExprInput`; general symbolic storage,
 rendering, and grading APIs use `SympyInput` when sets are also valid. A
 serialized `SympyJson` is parsed and checked at the API boundary, so an
-expression-only function rejects JSON containing a set. `to_expr` preserves
+expression-only function rejects JSON containing a set. `plutil.to_expr` preserves
 SymPy sets and converts an `ExprLike` value to a `sympy.Expr`. Strings and
 serialized values return `SympyValue` because set parsing is enabled. Other
 `Basic` subclasses, such as booleans and tuples, are rejected rather than
@@ -34,9 +37,9 @@ This is useful after APIs such as `Basic.subs()`: a set, boolean, tuple, or
 another non-expression `Basic` raises a clear `TypeError`.
 
 ```python
-from plutil import require_expr
+import plutil
 
-substituted = require_expr(expr.subs(x, 2))
+substituted = plutil.require_expr(expr.subs(x, 2))
 ```
 
 ## `hypot(a, b) -> Expr`
@@ -48,10 +51,10 @@ including serialized PrairieLearn symbolic values.
 ```python
 from sympy.abc import x, y
 
-from plutil.common import hypot
+import plutil
 
-hypot(3, 4)  # -> 5
-hypot(x, y)  # -> sqrt(x**2 + y**2)
+plutil.hypot(3, 4)  # -> 5
+plutil.hypot(x, y)  # -> sqrt(x**2 + y**2)
 ```
 
 ## `eq(left, right) -> bool`
@@ -59,30 +62,12 @@ hypot(x, y)  # -> sqrt(x**2 + y**2)
 Check symbolic equality after simplification (`simplify(left - right) == 0`).
 
 ```python
-from plutil import eq
 from sympy.abc import x
 
-eq(x + 1, 1 + x)  # -> True
+import plutil
+
+plutil.eq(x + 1, 1 + x)  # -> True
 ```
-
-## `function_names(value) -> frozenset[str]`
-
-Return the unique names of functions applied in an expression. The inspection
-is structural, so nested and undefined functions are included while powers
-such as `sqrt(x)` are not treated as function applications.
-
-```python
-import sympy
-from sympy.abc import x
-
-from plutil import function_names
-
-function_names(sympy.sin(sympy.exp(x)))  # -> frozenset({"sin", "exp"})
-function_names(1)  # -> frozenset()
-```
-
-This is useful for exact function-vocabulary checks in grading. See
-{doc}`obfuscations` for a trigonometric rewrite example.
 
 ## `is_trivial(value, *, constant_in=None, min_terms=None, simplify=False) -> bool`
 
@@ -93,14 +78,15 @@ many additive terms. With multiple conditions, a match from either one returns
 `True`; with no conditions, the result is `False`.
 
 ```python
-from plutil import is_trivial
 from sympy.abc import x, y
+
+import plutil
 
 value = x**2 + 1
 
-is_trivial(value, constant_in=x)  # -> False
-is_trivial(value, constant_in=(x, y))  # -> True because y is missing
-is_trivial(value, min_terms=3)  # -> True
+plutil.is_trivial(value, constant_in=x)  # -> False
+plutil.is_trivial(value, constant_in=(x, y))  # -> True because y is missing
+plutil.is_trivial(value, min_terms=3)  # -> True
 ```
 
 Pass `simplify=True` to simplify the value before applying the checks. This can
@@ -109,14 +95,15 @@ structure.
 
 ## `getrec(data, *keys, default=None) -> Any`
 
-Safe nested lookup: `getrec(data, "partial_scores", "f", "score")` is like `data["partial_scores"]["f"]["score"]` but returns `default` (or `None`) if any step is missing.
+`plutil.getrec(data, "partial_scores", "f", "score")` reads the nested score and
+returns `default` (or `None`) if any step is missing.
 
 ## `setrec(data, k0, *keys, v=value) -> value`
 
 Set a nested value, creating intermediate dicts as needed.
 
 ```python
-from plutil import setrec
+import plutil
 
-setrec(data, "partial_scores", "f", v={"score": 0.8})  # -> {"score": 0.8}
+plutil.setrec(data, "partial_scores", "f", v={"score": 0.8})  # -> {"score": 0.8}
 ```

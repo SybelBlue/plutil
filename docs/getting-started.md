@@ -6,18 +6,34 @@ The `release` branch of the [plutil repository](https://github.com/SybelBlue/plu
 contains only the package: the contents of `src/plutil` sit at its root. Place
 it at `serverFilesCourse/plutil` in your course so every question can import it.
 
+To pin a version, use the matching `course-vMAJOR.MINOR.PATCH` tag instead of
+the rolling branch. For example, use `course-v0.3.0` for the 0.3.0 course
+snapshot.
+
 ## Importing
 
+Import the most specific public module for each helper and qualify calls with
+that module's name.
+
 ```python
-from plutil import award_partial_credit, eval_at, rand, rule
-from plutil.calculus import integrate, award_missing_constant_credit
-from plutil.functions import (
-    scale_through,
-    scale_through_,
-    translate_through,
-    translate_through_,
-)
+from sympy.abc import x
+
+from plutil import calculus, fmt, rand
+
+coefficient = rand.int(1, 5)
+antiderivative = calculus.integrate(coefficient * x, d=x)
+display = fmt.latex(antiderivative)
 ```
+
+Import classes and types directly, along with `award_partial_credit` and `rule`.
+
+```python
+from plutil import ExprInput, SympyQuestion, award_partial_credit, rule
+```
+
+For shared helpers exported by the package, use `import plutil` and call them
+as `plutil.eq(...)` or `plutil.getrec(...)`. Import from `plutil.common` only
+when it is the sole available path for the helper you need.
 
 ## A first question
 

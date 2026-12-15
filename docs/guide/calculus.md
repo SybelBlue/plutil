@@ -1,18 +1,42 @@
 # Calculus and stock feedback
 
-Full API reference: {py:mod}`plutil.calculus`, {py:mod}`plutil.feedback`.
+Full API reference: {py:mod}`plutil.calculus`, {py:mod}`plutil.ode`,
+{py:mod}`plutil.credit`, {py:mod}`plutil.feedback`.
 
 ## `plutil.calculus`
+
+### `d(u, *, evaluate=True) -> Symbol | Expr | Vector`
+
+Use `d` when the variable can be inferred. A bare symbol or variable name
+constructs a differential symbol. For a scalar expression or vector, `d` uses
+the sole free SymPy symbol across the input. Evaluated derivatives of constants
+are zero, componentwise for vectors.
+
+```python
+from plutil import calculus
+from sympy.abc import x
+
+calculus.d(x)  # -> dx
+calculus.d("x")  # -> dx
+calculus.d(x**2)  # -> 2*x
+calculus.d((x, x**2))  # -> (1, 2*x)
+calculus.d(3)  # -> 0
+```
+
+Use `evaluate=False` to keep an inferred derivative unevaluated. Use
+`calculus.derivative(f, d=x)` to choose a variable explicitly, including when
+the input has several free symbols or when you need an unevaluated derivative
+of a constant.
 
 ### `derivative(f, *, d) -> Expr | Vector`
 
 Symbolic derivative of `f` with respect to `d`.
 
 ```python
-from plutil.calculus import derivative
+from plutil import calculus
 from sympy.abc import x
 
-derivative(x**3 + 2 * x, d=x)  # -> 3*x**2 + 2
+calculus.derivative(x**3 + 2 * x, d=x)  # -> 3*x**2 + 2
 ```
 
 Pass a sequence to `d` to differentiate repeatedly, in order. Repeating a
@@ -21,8 +45,8 @@ variable gives a higher derivative; mixing variables gives a mixed partial.
 ```python
 from sympy.abc import y
 
-derivative(x**3, d=(x, x))  # -> 6*x
-derivative(x**2 * y**3, d=(x, y))  # -> 6*x*y**2
+calculus.derivative(x**3, d=(x, x))  # -> 6*x
+calculus.derivative(x**2 * y**3, d=(x, y))  # -> 6*x*y**2
 ```
 
 Pass a {py:data}`plutil.vectors.VectorInput` to differentiate each component
@@ -32,7 +56,7 @@ to every component, including repeated differentiation and `evaluate=False`.
 The callable returned by `derivative_` also accepts vector inputs.
 
 ```python
-derivative((x**3, x**2), d=x)  # -> (3*x**2, 2*x)
+calculus.derivative((x**3, x**2), d=x)  # -> (3*x**2, 2*x)
 ```
 
 ### `differential(f, *, d, evaluate=True) -> Expr`
@@ -43,12 +67,12 @@ differential symbol. Symbols outside `d` are held constant. `f` accepts a
 SymPy expression, a native number, or a serialized PrairieLearn expression.
 
 ```python
-from plutil.calculus import d, differential
+from plutil import calculus
 from sympy.abc import x, y
 
-dx, dy = d(x), d(y)
-differential(x**2 * y, d=x)  # -> 2*x*y*dx
-assert differential(x**2 * y, d=(x, y)) == x * (2 * y * dx + x * dy)
+dx, dy = calculus.d(x), calculus.d(y)
+calculus.differential(x**2 * y, d=x)  # -> 2*x*y*dx
+assert calculus.differential(x**2 * y, d=(x, y)) == x * (2 * y * dx + x * dy)
 ```
 
 Pass a name, a SymPy symbol, or a nonempty sequence of distinct variable names
@@ -67,14 +91,14 @@ by `t`. As with `derivative`, pass a sequence to `d` to differentiate
 repeatedly, in order.
 
 ```python
-from plutil.calculus import parametric_derivative
+from plutil import calculus
 from sympy.abc import t
 
 # dy/dx for x(t) = t**2 and y(t) = t**3
-parametric_derivative(t**3, t=t, d=t**2)  # -> 3*t/2
+calculus.parametric_derivative(t**3, t=t, d=t**2)  # -> 3*t/2
 
 # d²y/dx² for the same curve
-parametric_derivative(t**3, t=t, d=(t**2, t**2))  # -> 3/(4*t)
+calculus.parametric_derivative(t**3, t=t, d=(t**2, t**2))  # -> 3/(4*t)
 ```
 
 Each entry in `d` is the parametrized coordinate for that differentiation, so
@@ -83,50 +107,50 @@ a string or a SymPy symbol. The final result is simplified by default; pass
 `simplify=False` to preserve the expression produced directly by the
 derivative and quotient operations.
 
-### `tangent_of(f, **point) -> Expr`
+### `tangent(f, **point) -> Expr`
 
 Return the tangent line to `f` at a point. Bind the input variable the same
-way as `eval_at`. If you bind several variables, you get the tangent plane
+way as `functions.eval_at`. If you bind several variables, you get the tangent plane
 (linearization).
 
 ```python
-from plutil.calculus import tangent_of
+from plutil import calculus
 from sympy.abc import x, y
 
-tangent_of(x**2, x=1)  # -> 2*x - 1
-tangent_of(x**2 + y**2, x=1, y=2)  # -> 2*x + 4*y - 5
+calculus.tangent(x**2, x=1)  # -> 2*x - 1
+calculus.tangent(x**2 + y**2, x=1, y=2)  # -> 2*x + 4*y - 5
 ```
 
 Unbound symbols are treated as constants. The result is simplified unless you
 pass `simplify=False`. `ValueError` is raised when `f` or a derivative is not
 finite at the point.
 
-### `tangent_of(*, f=None, df=None, d, at, y0_name="y") -> Expr`
+### `tangent(*, f=None, df=None, d, at, y0_name="y") -> Expr`
 
 Passing `d` switches to the through-a-point form: the line with slope `f'(x0)`
 through `at=(x0, y0)`. Here `y0` does not have to equal `f(x0)`. Pass the
 derivative as `df` instead of `f` when only derivative data is known.
 
 ```python
-tangent_of(f=x**2, d=x, at=(2, 4))  # -> 4*x - 4
-tangent_of(df=3 * x**2, d=x, at=(2, 7))  # -> 12*x - 17
+calculus.tangent(f=x**2, d=x, at=(2, 4))  # -> 4*x - 4
+calculus.tangent(df=3 * x**2, d=x, at=(2, 7))  # -> 12*x - 17
 ```
 
 Use `y0_name` when the dependent variable has another name, such as
 `y0_name="v"` for a point expressed with coordinates `(u, v)`.
 
-### `tangent_of(*, x_t, y_t, out_x="x", **point) -> Expr`
+### `tangent(*, x_t, y_t, out_x="x", **point) -> Expr`
 
 Passing `x_t` and `y_t` switches to the parametric form: the tangent to the curve
 `(x_t, y_t)` at a parameter value, as a function of `out_x`. Bind exactly the
-parameter. Unlike `arc_length_of`, `x_t` is required.
+parameter. Unlike `arc_length`, `x_t` is required.
 
 ```python
 from sympy import cos, pi, sin
 from sympy.abc import t
 
-tangent_of(x_t=t**2, y_t=t**3, t=1)  # -> 3*x/2 - 1/2
-tangent_of(x_t=cos(t), y_t=sin(t), t=pi / 4)  # -> -x + sqrt(2)
+calculus.tangent(x_t=t**2, y_t=t**3, t=1)  # -> 3*x/2 - 1/2
+calculus.tangent(x_t=cos(t), y_t=sin(t), t=pi / 4)  # -> -x + sqrt(2)
 ```
 
 Use `out_x` to give the result's variable another name. `ZeroDivisionError` is
@@ -138,21 +162,21 @@ reserved, so they cannot be used as variable bindings. Mixing forms raises
 
 `tangent_line_of` is a deprecated alias for this form.
 
-### `secant_of(f, **endpoints) -> Expr`
+### `secant(f, **endpoints) -> Expr`
 
 Return the line through `(a, f(a))` and `(b, f(b))`. Bind a single variable to
 the pair of endpoints.
 
 ```python
-from plutil.calculus import secant_of
+from plutil import calculus
 
-secant_of(x**2, x=(1, 3))  # -> 4*x - 3
+calculus.secant(x**2, x=(1, 3))  # -> 4*x - 3
 ```
 
 `ValueError` is raised when the endpoints coincide or `f` is not finite at
 either one.
 
-### `secant_of(*, x_t, y_t, out_x="x", **endpoints) -> Expr`
+### `secant(*, x_t, y_t, out_x="x", **endpoints) -> Expr`
 
 Passing `x_t` and `y_t` switches to the parametric form: the line through the
 curve's points at two parameter values, as a function of `out_x`. Bind the
@@ -162,29 +186,29 @@ parameter to the pair of values. Both `x_t` and `y_t` are required.
 from sympy import cos, pi, sin
 from sympy.abc import t
 
-secant_of(x_t=t**2, y_t=t**3, t=(1, 2))  # -> 7*x/3 - 4/3
-secant_of(x_t=cos(t), y_t=sin(t), t=(0, pi / 2))  # -> 1 - x
+calculus.secant(x_t=t**2, y_t=t**3, t=(1, 2))  # -> 7*x/3 - 4/3
+calculus.secant(x_t=cos(t), y_t=sin(t), t=(0, pi / 2))  # -> 1 - x
 ```
 
 `ZeroDivisionError` is raised when `x_t` takes the same value at both ends,
 because the secant is vertical. The names `x_t`, `y_t`, `out_x` and `simplify`
 are reserved, so they cannot be used as variable bindings.
 
-### `tangent_of_(...)` and `secant_of_(...)`
+### `tangent_(...)` and `secant_(...)`
 
 The trailing-underscore forms take every argument except the function itself
 and return a reusable transformation, for example for use in partial-credit
-rules. `tangent_of_` supports the binding and through-a-point forms. Neither
+rules. `tangent_` supports the binding and through-a-point forms. Neither
 supports the parametric form; passing `x_t`, `y_t` or `out_x` to either raises
 `TypeError`.
 
 ```python
-from plutil.calculus import secant_of_, tangent_of_
+from plutil import calculus
 from sympy import sin
 
-tangent_of_(x=0)(sin(x))  # -> x
-tangent_of_(d=x, at=(2, 4))(x**2)  # -> 4*x - 4
-secant_of_(x=(0, 2))(x**3)  # -> 4*x
+calculus.tangent_(x=0)(sin(x))  # -> x
+calculus.tangent_(d=x, at=(2, 4))(x**2)  # -> 4*x - 4
+calculus.secant_(x=(0, 2))(x**3)  # -> 4*x
 ```
 
 ### `integrate(f, *, d, C="C", bounds=None, known_antideriv_point=None) -> Expr | Vector`
@@ -198,20 +222,19 @@ Integrate `f` with respect to `d`.
 | `known_antideriv_point=(x0, y0)` | Antiderivative shifted to pass through `(x0, y0)`  |
 
 ```python
-from plutil import eval_at
-from plutil.calculus import integrate
+from plutil import calculus, functions
 from sympy.abc import t, x
 
-integrate(x, d=x)  # -> C + x**2/2
+calculus.integrate(x, d=x)  # -> C + x**2/2
 
-integrate(x, d=x, bounds=(0, 1))  # -> 1/2
+calculus.integrate(x, d=x, bounds=(0, 1))  # -> 1/2
 
-integrate(2 * x, d=x, known_antideriv_point=(0, 5))  # -> x**2 + 5
+calculus.integrate(2 * x, d=x, known_antideriv_point=(0, 5))  # -> x**2 + 5
 
 # Chain integrals in generate()
-v = integrate(4 - t / 2 + t**2 / 10, d=t, known_antideriv_point=(0, 0))
-s = integrate(v, d=t, known_antideriv_point=(0, 0))
-distance = eval_at(s, t=8) - eval_at(s, t=0)  # -> 1792/15
+v = calculus.integrate(4 - t / 2 + t**2 / 10, d=t, known_antideriv_point=(0, 0))
+s = calculus.integrate(v, d=t, known_antideriv_point=(0, 0))
+distance = functions.eval_at(s, t=8) - functions.eval_at(s, t=0)  # -> 1792/15
 ```
 
 Vector inputs are integrated componentwise and return a tuple of SymPy
@@ -225,40 +248,49 @@ as the input; this also omits constants. The callable returned by `integrate_`
 supports these options and vector inputs.
 
 ```python
-integrate((x, 2 * x), d=x)  # -> (C_1 + x**2/2, C_2 + x**2)
-integrate((x, 2 * x), d=x, C="K")  # -> (K_1 + x**2/2, K_2 + x**2)
-integrate((x, 2 * x), d=x, C=None)  # -> (x**2/2, x**2)
-integrate((x, 2 * x), d=x, bounds=(0, 1))  # -> (1/2, 1)
-integrate(
+calculus.integrate((x, 2 * x), d=x)  # -> (C_1 + x**2/2, C_2 + x**2)
+calculus.integrate((x, 2 * x), d=x, C="K")  # -> (K_1 + x**2/2, K_2 + x**2)
+calculus.integrate((x, 2 * x), d=x, C=None)  # -> (x**2/2, x**2)
+calculus.integrate((x, 2 * x), d=x, bounds=(0, 1))  # -> (1/2, 1)
+calculus.integrate(
     (2 * x, 3 * x**2), d=x, known_antideriv_point=(1, (4, 5))
 )  # -> (x**2 + 3, x**3 + 4)
 ```
 
-### `award_missing_constant_credit(lens, C="C", partial_score=0.8, feedback=None) -> bool`
+### `credit.award_missing_constant(lens, C="C", partial_score=0.8, feedback=None) -> bool`
 
 Grant partial credit when the student’s antiderivative is correct up to a missing
 `+ C`. Uses the lens-based `award_partial_credit` API.
 
 ```python
-from plutil.calculus import award_missing_constant_credit
-from plutil.lenses import SympyQuestion
+from plutil import SympyQuestion, credit
 
 
 def grade(data):
-    award_missing_constant_credit(SympyQuestion(data, "answer1", variables="x"))
+    lens = SympyQuestion(data, "answer1", variables="x")
+    credit.award_missing_constant(lens)
 ```
 
 Use `C="K"` if the question expects `+ K` instead of `+ C`. The default
 feedback is `feedback.missing_constant(C)`, so it names the same constant; pass
 `feedback=""` to award the score without feedback.
 
+## Ordinary differential equations
+
+Use `ode.derivative(y, x)` to write an unevaluated derivative in an ODE.
+`ode.check_explicit` checks an explicit solution and `ode.check_implicit`
+checks a family of the form `F(x, y) = C`. Both return an `OdeCheckResult` with
+the verdict and timeout status. Use `ode.latex` to render derivative notation.
+
+`calculus.implicit_derivative` constructs an implicit derivative with respect
+to a named variable, for example `calculus.implicit_derivative(f, (x, y), d=t)`.
+
 ## `plutil.feedback`
 
-Stock feedback text for common partial-credit situations. Import it as a module
-and pass the result anywhere a `feedback` argument is accepted:
+Pass stock feedback text to any helper that accepts a `feedback` argument.
 
 ```python
-from plutil import feedback
+from plutil import credit, feedback
 ```
 
 ### `feedback.missing_constant(C="C") -> str`
@@ -278,5 +310,12 @@ feedback.derived_answer()
 feedback.derived_answer("(a)", "(b)")
 # -> "The correct answer was computed based on your answers to (a) and (b)."
 
-award_partial_credit(lens, ..., feedback=feedback.derived_answer("(a)"))
+credit.award(lens, ..., feedback=feedback.derived_answer("(a)"))
 ```
+
+### `feedback.set_if_trivial(lens, value, ...) -> bool`
+
+Apply the same `constant_in`, `min_terms`, and `simplify` checks as
+`plutil.is_trivial`. If the value matches, the helper sets feedback on the lens
+and returns `True`. It defaults to `feedback.UNUSED_ANSWER`. Pass
+`feedback=None` to check without writing feedback.

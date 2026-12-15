@@ -21,12 +21,12 @@ Components accept the same parsed or serialized symbolic inputs as the other
 vector helpers.
 
 ```python
-from plutil import vec
+from plutil import vectors
 from sympy.abc import k, x
 
-vec(1, x, 3)  # -> (1, x, 3)
-vec(k, n=4)  # -> (k, k, k, k)
-vec([1, x, 3])  # -> (1, x, 3)
+vectors.vec(1, x, 3)  # -> (1, x, 3)
+vectors.vec(k, n=4)  # -> (k, k, k, k)
+vectors.vec([1, x, 3])  # -> (1, x, 3)
 ```
 
 `zero(n)` and `one(n)` return the all-zero and all-ones vectors in `n`
@@ -36,13 +36,12 @@ expressions. `zero(n)` and `one(n)` are conveniences for `vec(0, n=n)` and
 `vec(1, n=n)`.
 
 ```python
-from plutil import basis
-from plutil.vectors import one, zero
+from plutil import vectors
 
-zero(3)  # -> (0, 0, 0)
-one(3)  # -> (1, 1, 1)
-basis(0, n=3)  # -> (1, 0, 0)
-basis(2, n=3)  # -> (0, 0, 1)
+vectors.zero(3)  # -> (0, 0, 0)
+vectors.one(3)  # -> (1, 1, 1)
+vectors.basis(0, n=3)  # -> (1, 0, 0)
+vectors.basis(2, n=3)  # -> (0, 0, 1)
 ```
 
 Dimensions must be positive, and basis indices must satisfy `0 <= i < n`;
@@ -60,11 +59,11 @@ dimension. `cross(left, right)` returns a three-component tuple and requires
 two three-dimensional vectors. Invalid dimensions raise `ValueError`.
 
 ```python
-from plutil import cross, dot
+from plutil import vectors
 from sympy.abc import x
 
-dot((1, x), (x, 2))  # -> 3*x
-cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
+vectors.dot((1, x), (x, 2))  # -> 3*x
+vectors.cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
 ```
 
 `is_zero(vector)` checks that a nonempty vector has all-zero components.
@@ -74,15 +73,14 @@ two vectors and return `False` if any vector is empty or zero or if dimensions
 differ.
 
 ```python
-from plutil import are_orthogonal, are_parallel
-from plutil.vectors import is_zero
+from plutil import vectors
 from sympy.abc import x
 
-is_zero((x - x, 0))  # -> True
-are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
-are_orthogonal((x, 1), (1, -x))  # -> True
-are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
-are_parallel((0, 0), (1, 2))  # -> False
+vectors.is_zero((x - x, 0))  # -> True
+vectors.are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
+vectors.are_orthogonal((x, 1), (1, -x))  # -> True
+vectors.are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
+vectors.are_parallel((0, 0), (1, 2))  # -> False
 ```
 
 Parallel vectors may point in the same or opposite direction and may differ by
@@ -94,12 +92,12 @@ dimension. Empty vectors and nonzero one-dimensional vectors raise `ValueError`.
 `is_perp(left, right, *vectors)` is an alias for `are_orthogonal`.
 
 ```python
-from plutil.vectors import is_perp, perp
+from plutil import vectors
 
-perp((3, 4))  # -> (-4, 3)
-perp((0, 0, 5))  # -> (-5, 0, 0)
-perp((0, 0))  # -> (0, 0)
-is_perp((3, 4), (-4, 3))  # -> True
+vectors.perp((3, 4))  # -> (-4, 3)
+vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
+vectors.perp((0, 0))  # -> (0, 0)
+vectors.is_perp((3, 4), (-4, 3))  # -> True
 ```
 
 ## Unit vectors
@@ -111,10 +109,10 @@ a zero vector is returned as a zero vector instead of producing undefined
 components. An empty vector raises `ValueError`.
 
 ```python
-from plutil.vectors import hat
+from plutil import vectors
 
-hat((3, 4))  # -> (3/5, 4/5)
-hat((0, 0))  # -> (0, 0)
+vectors.hat((3, 4))  # -> (3/5, 4/5)
+vectors.hat((0, 0))  # -> (0, 0)
 ```
 
 {py:func}`~plutil.vectors.perphat` applies {py:func}`~plutil.vectors.hat` to
@@ -125,10 +123,10 @@ to produce a unit vector in the direction of the cross product. Both return
 a zero vector when the result being normalized is zero.
 
 ```python
-from plutil.vectors import crosshat, perphat
+from plutil import vectors
 
-perphat((3, 4))  # -> (-4/5, 3/5)
-crosshat((2, 0, 0), (0, 3, 0))  # -> (0, 0, 1)
+vectors.perphat((3, 4))  # -> (-4/5, 3/5)
+vectors.crosshat((2, 0, 0), (0, 3, 0))  # -> (0, 0, 1)
 ```
 
 ## Surface normals
@@ -139,12 +137,12 @@ symbols. Pass `at` as a coordinate vector in that same order to evaluate the
 normal at a point.
 
 ```python
-from plutil import normal
+from plutil import vectors
 from sympy.abc import x, y, z
 
 sphere = x**2 + y**2 + z**2 - 9
-normal(sphere)  # -> (2*x, 2*y, 2*z)
-normal(sphere, at=(1, 2, 2))  # -> (2, 4, 4)
+vectors.normal(sphere)  # -> (2*x, 2*y, 2*z)
+vectors.normal(sphere, at=(1, 2, 2))  # -> (2, 4, 4)
 ```
 
 The surface and point may use the same parsed or serialized symbolic input
@@ -153,7 +151,7 @@ wrong dimension raise `ValueError`.
 
 ## Affine parametric lines
 
-`are_equivalent_parametric_lines(left, right, *, parameter)` checks
+`same_parametric_line(left, right, *, parameter)` checks
 whether two component-wise parametrizations describe the same line. Both must
 have the same nonzero dimension, be affine in the supplied variable, and have
 nonzero parallel direction vectors. Scaling, reversing, or shifting the
@@ -169,13 +167,13 @@ is a grading heuristic rather than a symbolic proof.
 ```python
 import sympy as sp
 
-from plutil.vectors import are_equivalent_parametric_lines
+from plutil import vectors
 
 t = sp.Symbol("t")  # No real=True assumption is required.
 target = (1 - 3 * t, -1 + 9 * t, 2 + 4 * t)
 shifted_and_scaled = (-5 - 6 * t, 17 + 18 * t, 10 + 8 * t)
 
-are_equivalent_parametric_lines(
+vectors.same_parametric_line(
     shifted_and_scaled,
     target,
     parameter=t,

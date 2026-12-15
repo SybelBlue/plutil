@@ -217,9 +217,9 @@ def setrec[V](
     an existing value.
 
     Example:
-        ``d = {}; setrec(d, "a", "b", "c", v=7)`` mutates the input to
-        ``d == {"a": {"b": {"c": 7}}}`` and returns ``7``.
-        Calling ``setrec(d, "a", default=0)`` performs no operations.
+        Starting with an empty dictionary ``d``, ``plutil.setrec(d, "a", "b", "c", v=7)``
+        sets ``d`` to ``{"a": {"b": {"c": 7}}}`` and returns ``7``.
+        Calling ``plutil.setrec(d, "a", default=0)`` leaves that entry intact.
     """
     ks = [k0, *keys]
     last = ks.pop()
@@ -275,9 +275,10 @@ def to_expr(expr: ParsableValue, variables: OneOrMore[Variable] = ()) -> SympyVa
 
     For example::
 
-        >>> to_expr("2*x + 1", variables="x")
+        >>> import plutil
+        >>> plutil.to_expr("2*x + 1", variables="x")
         2*x + 1
-        >>> type(to_expr(0.5))
+        >>> type(plutil.to_expr(0.5))
         <class 'sympy.core.numbers.Float'>
 
     Args:
@@ -409,39 +410,23 @@ type RatioPowerStyle = Literal["radical", "stacked", "linear"]
 """Layout used to render non-unit rational powers as LaTeX."""
 
 
+@deprecated("Use plutil.fmt.count_in_latex() instead.")
 def count_in_latex(
     value: LatexableValue | None,
     *substrings: str,
 ) -> int:
-    """Count occurrences of LaTeX fragments in a submitted symbolic answer."""
-    if value is None:
-        return 0
-    from .fmt import latex
+    """Deprecated alias for :func:`plutil.fmt.count_in_latex`."""
+    from .fmt import count_in_latex as count
 
-    l = latex(value, reparse=False, ratio_power_style="stacked")
-    return sum(l.count(s) for s in substrings)
+    return count(value, *substrings)
 
 
+@deprecated("Use plutil.functions.names() instead.")
 def function_names(value: ExprLike | None) -> frozenset[str]:
-    """Return the names of applied SymPy functions in an expression.
+    """Deprecated alias for :func:`plutil.functions.names`."""
+    from .functions import names
 
-    Function names are collected structurally rather than from rendered LaTeX,
-    so nested and undefined functions are included. Numeric values and ``None``
-    contain no applied functions.
-
-    Examples:
-        >>> x = sympy.Symbol("x")
-        >>> function_names(sympy.sin(sympy.exp(x))) == frozenset({"exp", "sin"})
-        True
-        >>> function_names(1)
-        frozenset()
-    """
-    if value is None:
-        return frozenset()
-    expression = _input_to_expr(value)
-    return frozenset(
-        str(function.func) for function in expression.atoms(sympy.Function)
-    )
+    return names(value)
 
 
 def _is_trivial_constant_in(value: sympy.Expr, variables: OneOrMore[Variable]) -> bool:
@@ -472,13 +457,15 @@ def is_trivial(
 
     For example::
 
+        >>> import plutil
+        >>> import sympy
         >>> x, y = sympy.symbols("x y")
         >>> value = x**2 + 1
-        >>> is_trivial(value, constant_in=x)
+        >>> plutil.is_trivial(value, constant_in=x)
         False
-        >>> is_trivial(value, min_terms=3)
+        >>> plutil.is_trivial(value, min_terms=3)
         True
-        >>> is_trivial(value, constant_in=(x, y), min_terms=2)
+        >>> plutil.is_trivial(value, constant_in=(x, y), min_terms=2)
         True
 
     Args:
@@ -500,6 +487,7 @@ def is_trivial(
     ) or (min_terms is not None and _is_trivial_min_terms(parsed, min_terms))
 
 
+@deprecated("Use plutil.feedback.set_if_trivial() instead.")
 def give_triviality_feedback(
     lens: BaseQuestion[Any],
     value: ExprInput,
@@ -509,22 +497,17 @@ def give_triviality_feedback(
     simplify: bool = False,
     feedback: str | None = UNUSED_ANSWER,
 ) -> bool:
-    """Set ``feedback`` on ``lens`` when :func:`is_trivial` matches ``value``.
+    """Deprecated alias for :func:`plutil.feedback.set_if_trivial`."""
+    from .feedback import set_if_trivial
 
-    Takes the same arguments as :func:`is_trivial`, plus the lens to receive
-    the feedback. ``feedback`` defaults to
-    :data:`plutil.feedback.UNUSED_ANSWER`; pass ``None`` to leave the
-    feedback unchanged.
-
-    Returns:
-        Whether ``value`` is trivial.
-    """
-    trivial = is_trivial(
-        value, constant_in=constant_in, min_terms=min_terms, simplify=simplify
+    return set_if_trivial(
+        lens,
+        value,
+        constant_in=constant_in,
+        min_terms=min_terms,
+        simplify=simplify,
+        feedback=feedback,
     )
-    if trivial and feedback is not None:
-        lens.feedback = feedback
-    return trivial
 
 
 def hypot(a: ExprInput, b: ExprInput) -> sympy.Expr:
