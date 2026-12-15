@@ -34,6 +34,8 @@ module-qualified forms are `credit.award(...)` and `credit.rule(...)`.
 | `sets.reject_set_outside_domain` | `sets.reject_outside_domain` |
 | `sets.grade_sympy_set` | `sets.grade_finite` |
 | `vectors.are_equivalent_parametric_lines` | `vectors.same_parametric_line` |
+| `calculus.approximate_area` | `calculus.reimann_sum` |
+| `calculus.mean_value_theorem` | `calculus.mvt` |
 | `calculus.tangent_of`, `calculus.tangent_of_`, `calculus.tangent_line_of` | `calculus.tangent`, `calculus.tangent_`, `calculus.tangent` |
 | `calculus.secant_of`, `calculus.secant_of_`, `calculus.arc_length_of` | `calculus.secant`, `calculus.secant_`, `calculus.arc_length` |
 | `symbolic_decimals.parse_symbolic_decimals` | `symbolic_decimals.parse` |

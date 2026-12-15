@@ -282,6 +282,39 @@ calculus.integrate(
 )  # -> (x**2 + 3, x**3 + 4)
 ```
 
+### `reimann_sum(f, *, d, bounds, n, method)`
+
+{py:func}`~plutil.calculus.reimann_sum` approximates the definite integral of
+`f` over `bounds=(lower, upper)` with `n` equal-width rectangles. Choose
+`method="left"`, `"right"`, or `"midpoint"` to set the sample point in each
+subinterval. Pass an expression in `d` or a dictionary mapping the selected
+sample points to function values.
+
+```python
+from plutil import calculus
+from sympy.abc import x
+
+calculus.reimann_sum(x**2, d=x, bounds=(0, 1), n=2, method="left")  # -> 0.125
+```
+
+`approximate_area` is a deprecated alias for `reimann_sum` and warns when called.
+
+### `mvt(f, *, d, bounds)`
+
+{py:func}`~plutil.calculus.mvt` applies the integral mean value theorem. It
+returns `(solutions, average)` for `f` over `bounds=(lower, upper)`. The
+solutions are the inputs strictly between the bounds where `f` equals its
+average value.
+
+```python
+from plutil import calculus
+from sympy.abc import x
+
+calculus.mvt(x**2, d=x, bounds=(-1, 2))  # -> ((1,), 1)
+```
+
+`mean_value_theorem` is a deprecated alias for `mvt` and warns when called.
+
 ### `credit.award_missing_constant(lens, C="C", partial_score=0.8, feedback=None) -> bool`
 
 Grant partial credit when the student’s antiderivative is correct up to a missing

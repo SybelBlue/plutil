@@ -49,7 +49,6 @@ from plutil import (
     vec,
 )
 from plutil.calculus import (
-    approximate_area,
     d,
     derivative,
     derivative_,
@@ -57,6 +56,7 @@ from plutil.calculus import (
     integrate,
     integrate_,
     parametric_derivative,
+    reimann_sum,
 )
 from plutil.choices import checkbox, multiple_choice
 from plutil.common import (
@@ -159,7 +159,7 @@ def test_expression_apis_return_sympy_expressions() -> None:
         obfuscations.TrigObfuscation | tuple[obfuscations.TrigObfuscation, ...],
     )
     assert_type(
-        approximate_area(value, d=x, bounds=(0, 1), n=2, method="left"),
+        reimann_sum(value, d=x, bounds=(0, 1), n=2, method="left"),
         ExprLike,
     )
     assert_type(
@@ -410,7 +410,7 @@ def test_input_types_accept_and_validate_sympy_json() -> None:
     assert_type(latex((expr_input, (set_input, x))), str)
     assert_type(latex((sympy.Tuple(x, 1), sympy.Tuple())), str)
     assert eq(
-        approximate_area(
+        reimann_sum(
             expr_input,
             d=x,
             bounds=(0, 1),

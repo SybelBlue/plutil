@@ -318,7 +318,7 @@ def integrate_(
     )
 
 
-def approximate_area[key: NumberLike, value: NumberLike](
+def reimann_sum[key: NumberLike, value: NumberLike](
     f: ExprInput | dict[key, value],
     *,
     d: Variable,
@@ -371,7 +371,7 @@ def approximate_area[key: NumberLike, value: NumberLike](
     return area
 
 
-def mean_value_theorem(
+def mvt(
     f: ExprInput,
     *,
     d: Variable,
@@ -379,7 +379,7 @@ def mean_value_theorem(
 ) -> tuple[Sequence[sympy.Expr], sympy.Expr]:
     """Find points where ``f`` equals its average value on ``bounds``.
 
-    Returns a tuple containing the solutions within the closed interval and
+    Returns a tuple containing the solutions strictly between the bounds and
     the function's average value.
 
     Raises:
@@ -1088,6 +1088,8 @@ award_missing_constant_credit = _deprecated_alias(
     __name__, "award_missing_constant_credit", _award_missing_constant
 )
 missing_constant = _deprecated_alias(__name__, "missing_constant", _missing_constant)
+approximate_area = _deprecated_alias(__name__, "approximate_area", reimann_sum)
+mean_value_theorem = _deprecated_alias(__name__, "mean_value_theorem", mvt)
 tangent_of = _deprecated_alias(__name__, "tangent_of", tangent)
 tangent_of_ = _deprecated_alias(__name__, "tangent_of_", tangent_)
 secant_of = _deprecated_alias(__name__, "secant_of", secant)
