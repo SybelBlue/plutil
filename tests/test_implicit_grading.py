@@ -7,7 +7,6 @@ from plutil import (
     ImplicitWitnesses,
     SympyQuestion,
     equivalence,
-    grade_implicit_equivalence,
 )
 from plutil.tests.helpers import question_data
 
@@ -49,9 +48,9 @@ def test_grading_no_ops_without_a_valid_parsed_submission(
     def unexpected_check(*args: object, **kwargs: object) -> None:
         pytest.fail("the checker must not run")
 
-    monkeypatch.setattr(equivalence, "check_implicit_equivalence", unexpected_check)
+    monkeypatch.setattr(equivalence, "check_implicit", unexpected_check)
 
-    assert grade_implicit_equivalence(lens) is None
+    assert equivalence.grade_implicit(lens) is None
     assert lens.score == original_score
 
 
@@ -92,11 +91,11 @@ def test_grading_sets_weighted_score_and_preserves_structured_result(
     lens = _lens(submitted=2 * x, correct=x, weight=6)
     monkeypatch.setattr(
         equivalence,
-        "check_implicit_equivalence",
+        "check_implicit",
         lambda *args, **kwargs: result,
     )
 
-    returned = grade_implicit_equivalence(lens)
+    returned = equivalence.grade_implicit(lens)
 
     assert returned is result
     assert lens.score_dict == {"score": float(result.accepted), "weight": 6}
@@ -127,9 +126,9 @@ def test_grading_forwards_every_checker_option_from_one_lens(
         calls.append((args, kwargs))
         return expected
 
-    monkeypatch.setattr(equivalence, "check_implicit_equivalence", fake_check)
+    monkeypatch.setattr(equivalence, "check_implicit", fake_check)
 
-    returned = grade_implicit_equivalence(
+    returned = equivalence.grade_implicit(
         lens,
         condition=condition,
         domains=domains,
@@ -170,12 +169,12 @@ def test_grading_reports_non_expression_correct_answer_as_authoring_error(
     def unexpected_check(*args: object, **kwargs: object) -> None:
         pytest.fail("the checker must not run")
 
-    monkeypatch.setattr(equivalence, "check_implicit_equivalence", unexpected_check)
+    monkeypatch.setattr(equivalence, "check_implicit", unexpected_check)
 
     with pytest.raises(
         TypeError,
         match="correct answer for 'curve' must be a SymPy expression",
     ):
-        grade_implicit_equivalence(lens)
+        equivalence.grade_implicit(lens)
 
     assert lens.score_dict == {"score": 0.25, "weight": 4}

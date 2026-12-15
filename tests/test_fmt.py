@@ -14,7 +14,7 @@ from sympy.abc import x
 import plutil
 import plutil.common as common_mod
 from plutil import Choice, ChoiceSet, defmt, fmt
-from plutil.diffeq import OdeCheckResult
+from plutil.ode import OdeCheckResult
 from plutil.lenses import MultiDict
 
 

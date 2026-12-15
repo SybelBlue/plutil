@@ -10,6 +10,7 @@ from collections.abc import Sequence
 import prairielearn.sympy_utils as psu
 import sympy
 
+from ._compat import deprecated_alias as _deprecated_alias
 from .common import _var_names
 from .lenses import SympyQuestion
 
@@ -134,7 +135,7 @@ def _formula_editor_text(
     )
 
 
-def parse_symbolic_decimals(
+def parse(
     lens: SympyQuestion,
     *,
     max_mantissa_digits: int = 3,
@@ -246,3 +247,6 @@ def parse_symbolic_decimals(
     lens.data["submitted_answers"][lens.answers_name] = value
     lens.format_error = None
     return True
+
+
+parse_symbolic_decimals = _deprecated_alias(__name__, "parse_symbolic_decimals", parse)

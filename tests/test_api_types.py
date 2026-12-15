@@ -30,13 +30,13 @@ from plutil import (
     are_orthogonal,
     are_parallel,
     basis,
-    check_implicit_equivalence,
     cross,
     defmt,
     domain,
     dot,
+    equivalence,
     fmt,
-    function_names,
+    functions,
     is_finite_integer,
     is_finite_real_number,
     latex,
@@ -50,6 +50,7 @@ from plutil import (
 )
 from plutil.calculus import (
     approximate_area,
+    d,
     derivative,
     derivative_,
     differential,
@@ -65,7 +66,7 @@ from plutil.common import (
     str_to_sympy,
 )
 from plutil.functions import eval_at, eval_at_, evalf_at, evalf_at_, finite_at
-from plutil.vectors import are_equivalent_parametric_lines, is_zero
+from plutil.vectors import is_zero, same_parametric_line
 
 
 def test_rand_factory_preserves_generator_return_types() -> None:
@@ -112,10 +113,16 @@ def test_rand_numpy_generators_preserve_array_dtypes() -> None:
 def test_expression_apis_return_sympy_expressions() -> None:
     value: ExprLike = x**2 + 1
     conservative_value: sympy.Basic = x**2 + 1
+    symbol = sympy.Symbol("x")
 
     assert_type(to_expr(value), sympy.Expr)
     assert_type(to_expr(2), sympy.Expr)
     assert_type(require_expr(conservative_value), sympy.Expr)
+    assert_type(d(symbol), sympy.Symbol)
+    assert_type(d("x"), sympy.Symbol)
+    assert_type(d(u=symbol), sympy.Symbol)
+    assert_type(d(value), sympy.Expr)
+    assert_type(d(3), sympy.Expr)
     assert_type(derivative(value, d=x), sympy.Expr)
     assert_type(derivative(value, d=(x, "x")), sympy.Expr)
     assert_type(derivative_(d=x)(value), sympy.Expr)
@@ -132,7 +139,7 @@ def test_expression_apis_return_sympy_expressions() -> None:
     assert_type(is_finite_real_number(value), bool)
     assert_type(is_finite_integer(value), bool)
     assert_type(fmt.mbool(value), Literal["true", "false"])
-    assert_type(function_names(value), frozenset[str])
+    assert_type(functions.names(value), frozenset[str])
     assert_type(obfuscations.GAS_COSTS, dict[str, int])
     assert_type(
         obfuscations.trig(value, angle=x, max_gas=4),
@@ -156,7 +163,7 @@ def test_expression_apis_return_sympy_expressions() -> None:
         ExprLike,
     )
     assert_type(
-        check_implicit_equivalence(x, x, variables=x),
+        equivalence.check_implicit(x, x, variables=x),
         ImplicitEquivalenceResult,
     )
     assert_type(ImplicitWitnesses(eq=({x: 0},)), ImplicitWitnesses)
@@ -260,7 +267,7 @@ def test_vector_predicates_return_booleans() -> None:
     assert_type(are_parallel((1, 2), (2, 4)), bool)
     assert_type(are_orthogonal((1, 0), (0, 1)), bool)
     assert_type(
-        are_equivalent_parametric_lines(
+        same_parametric_line(
             (t, 2 * t),
             (1 + t, 2 + 2 * t),
             parameter=t,
@@ -302,6 +309,7 @@ def test_vector_evaluation_returns_typed_tuples() -> None:
 def test_vector_calculus_returns_symbolic_vectors() -> None:
     vector: VectorInput = (x, x**2)
 
+    assert_type(d(vector), tuple[sympy.Expr, ...])
     assert_type(derivative(vector, d=x), tuple[sympy.Expr, ...])
     assert_type(derivative([x, x**2], d=x), tuple[sympy.Expr, ...])
     assert_type(derivative(sympy.Tuple(x, x**2), d=x), tuple[sympy.Expr, ...])
@@ -388,7 +396,7 @@ def test_input_types_accept_and_validate_sympy_json() -> None:
     assert_type(are_parallel((expr_input,), (1,)), bool)
     assert_type(are_orthogonal((expr_input,), (1,)), bool)
     assert_type(
-        are_equivalent_parametric_lines(
+        same_parametric_line(
             (expr_input,),
             (expr_input,),
             parameter="x",

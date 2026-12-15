@@ -13,6 +13,7 @@ from warnings import deprecated
 import prairielearn.sympy_utils as psu
 import sympy
 
+from ._compat import deprecated_alias as _deprecated_alias
 from .common import (
     ExprInput,
     ExprLike,
@@ -25,17 +26,18 @@ from .common import (
     var_name,
     var_to_symbol,
 )
-from .feedback import missing_constant
+from .credit import award_missing_constant as _award_missing_constant
+from .credit import rule as _rule
+from .feedback import missing_constant as _missing_constant
 from .functions import (
     _finish,
     _finite_at,
     _resolve_symbol,
     eval_at,
-    eval_at_,
     translate_through,
 )
-from .lenses import SympyQuestion
-from .partial_credit import rule
+from .functions import eval_at_ as _eval_at_
+from .lenses import SympyQuestion as _SympyQuestion
 from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
 
 
@@ -44,30 +46,6 @@ class _CalculusOperation(Protocol):
     def __call__(self, f: ExprInput, /) -> sympy.Expr: ...
     @overload
     def __call__(self, f: VectorInput, /) -> Vector: ...
-
-
-# NOTE: partial_score default chosen according to Serena's memory of AP scoring
-def award_missing_constant_credit(
-    lens: SympyQuestion,
-    C: Variable = "C",
-    partial_score: float = 0.8,
-    feedback: str | None = None,
-) -> bool:
-    """Award partial credit when an antiderivative is missing its constant.
-
-    ``feedback`` defaults to :func:`plutil.feedback.missing_constant` for ``C``;
-    pass ``""`` to award the score without feedback.
-
-    Returns True when partial credit was applied, False otherwise.
-    """
-    if feedback is None:
-        feedback = missing_constant(C)
-    return lens.as_sympy_lens(
-        (C, *_normalize_one_or_more(lens.variables))
-    ).award_partial_credit(
-        rule(partial_score, change_correct=eval_at_(**{var_name(C): 0})),
-        feedback=feedback,
-    )
 
 
 @overload
@@ -428,12 +406,87 @@ def mean_value_theorem(
     return tuple(solutions), mean_val
 
 
-def d(u: Variable) -> sympy.Symbol:
-    """Return the differential symbol for ``u``, such as ``dx`` for ``x``."""
-    return sympy.Symbol(f"d{var_name(u)}")
+@overload
+def d(u: Variable) -> sympy.Symbol: ...
+@overload
+def d(u: ExprInput, *, evaluate: bool = True) -> sympy.Expr: ...
+@overload
+def d(u: VectorInput, *, evaluate: bool = True) -> Vector: ...
+def d(
+    u: str | ExprInput | VectorInput,
+    *,
+    evaluate: bool = True,
+) -> sympy.Expr | Vector:
+    """Return a differential symbol or differentiate with an inferred variable.
+
+    A bare variable name or SymPy symbol returns its differential symbol, such
+    as ``dx`` for ``x``. For expressions and vectors, use the sole free SymPy
+    symbol across the input. Evaluated derivatives of constants are zero.
+
+    Set ``evaluate=False`` to keep an inferred derivative unevaluated. Use
+    :func:`derivative` with ``d=`` to choose the variable explicitly.
+
+    Raises:
+        TypeError: If ``evaluate=False`` is passed with a bare name or symbol.
+        ValueError: If a differentiation variable is needed and the input
+            does not have exactly one free SymPy symbol.
+    """
+    if isinstance(u, (str, sympy.Symbol)):
+        if not evaluate:
+            raise TypeError("Use derivative(..., d=...) to differentiate a bare symbol")
+        return sympy.Symbol(f"d{var_name(u)}")
+
+    value = _sympify_vector(u) if _is_vector_input(u) else _input_to_expr(u)
+    components = value if isinstance(value, tuple) else (value,)
+    if not components:
+        return ()
+
+    symbols = {symbol for component in components for symbol in component.free_symbols}
+    if not symbols and evaluate:
+        return (
+            (sympy.S.Zero,) * len(components)
+            if isinstance(value, tuple)
+            else sympy.S.Zero
+        )
+
+    variable = next(iter(symbols), None)
+    if len(symbols) != 1 or not isinstance(variable, sympy.Symbol):
+        raise ValueError(
+            "Cannot infer a differentiation variable. Use derivative(..., d=...)."
+        )
+    return derivative(value, d=variable, evaluate=evaluate)
 
 
 _differential_symbol = d
+
+
+def implicit_derivative(
+    f: ExprInput,
+    variables: OneOrMore[Variable],
+    *,
+    d: Variable,
+) -> sympy.Expr:
+    r"""The call ``implicit_derivative(f, (x0, x1, ...), d=t)`` constructs:
+
+    .. math::
+        \sum_{x_i} \frac{\partial f}{\partial x_i} \frac{dx_i}{dt}
+    """
+    out: sympy.Expr | None = None
+    indeps = tuple(_normalize_one_or_more(variables))
+    if not indeps:
+        return _input_to_expr(f)
+    for v in indeps:
+        dd = derivative(f, d=v)
+        with sympy.evaluate(False):
+            dd = dd * _differential_symbol(v) / _differential_symbol(d)
+            if out is None:
+                out = dd
+            else:
+                out += dd
+
+    assert out is not None
+    return out
+
 
 type _Point2 = tuple[ExprLike, ExprLike]
 
@@ -553,12 +606,12 @@ def _through_form(
     at: _Point2 | None,
     point: Mapping[str, object],
 ) -> tuple[Variable, _Point2] | None:
-    """Validate :func:`tangent_of` arguments.
+    """Validate :func:`tangent` arguments.
 
     Returns ``(d, at)`` for the ``d``/``at`` form, or ``None`` for the binding form.
     """
-    # Only reachable from tangent_of_, where these land in **point.
-    _reject_parametric(point, "tangent_of(x_t=..., y_t=..., t=...)")
+    # Only reachable from tangent_, where these land in **point.
+    _reject_parametric(point, "tangent(x_t=..., y_t=..., t=...)")
     if d is not None:
         if point:
             raise TypeError(
@@ -576,19 +629,19 @@ def _through_form(
 
 
 @overload
-def tangent_of(
+def tangent(
     f: ExprInput, *, simplify: bool = True, **point: ExprInput
 ) -> sympy.Expr: ...
 @overload
-def tangent_of(
+def tangent(
     *, f: ExprInput, d: Variable, at: _Point2, y0_name: str = "y"
 ) -> sympy.Expr: ...
 @overload
-def tangent_of(
+def tangent(
     *, df: ExprInput, d: Variable, at: _Point2, y0_name: str = "y"
 ) -> sympy.Expr: ...
 @overload
-def tangent_of(
+def tangent(
     *,
     x_t: ExprInput,
     y_t: ExprInput,
@@ -597,7 +650,7 @@ def tangent_of(
     **point: ExprInput,
 ) -> sympy.Expr: ...
 # Overload 1's **point could name `d` or `at`; _through_form rejects that at runtime.
-def tangent_of(  # pyright: ignore[reportInconsistentOverload]
+def tangent(  # pyright: ignore[reportInconsistentOverload]
     f: ExprInput | None = None,
     *,
     df: ExprInput | None = None,
@@ -614,15 +667,15 @@ def tangent_of(  # pyright: ignore[reportInconsistentOverload]
 
     There are three forms, chosen by whether ``d`` or ``x_t``/``y_t`` are given:
 
-    - ``tangent_of(f, x=a)`` returns the tangent to ``f`` at ``x = a``,
+    - ``tangent(f, x=a)`` returns the tangent to ``f`` at ``x = a``,
       ``f(a) + f'(a) * (x - a)``. Binding several variables returns the
       tangent plane (linearization) ``f(p) + sum(f_xi(p) * (xi - pi))``.
       Unbound symbols are treated as constants. The result is simplified
       unless ``simplify=False``.
-    - ``tangent_of(f=f, d=x, at=(x0, y0))`` returns the line with slope
+    - ``tangent(f=f, d=x, at=(x0, y0))`` returns the line with slope
       ``f'(x0)`` through ``(x0, y0)``. Pass ``df`` instead of ``f`` when only
       the derivative is known. ``y0_name`` names the dependent coordinate.
-    - ``tangent_of(x_t=x(t), y_t=y(t), t=a)`` returns the tangent to the
+    - ``tangent(x_t=x(t), y_t=y(t), t=a)`` returns the tangent to the
       parametric curve at ``t = a`` as a function of ``x``,
       ``y(a) + y'(a) / x'(a) * (x - x(a))``. Bind exactly the parameter.
       ``out_x`` names the variable of the result. The result is simplified
@@ -657,15 +710,15 @@ def tangent_of(  # pyright: ignore[reportInconsistentOverload]
 
 
 @overload
-def tangent_of_(
+def tangent_(
     *, simplify: bool = True, **point: ExprInput
 ) -> Callable[[ExprInput], sympy.Expr]: ...
 @overload
-def tangent_of_(
+def tangent_(
     *, d: Variable, at: _Point2, y0_name: str = "y"
 ) -> Callable[[ExprInput], sympy.Expr]: ...
 # Overload 1's **point could name `d` or `at`; _through_form rejects that at runtime.
-def tangent_of_(  # pyright: ignore[reportInconsistentOverload]
+def tangent_(  # pyright: ignore[reportInconsistentOverload]
     *,
     d: Variable | None = None,
     at: _Point2 | None = None,
@@ -673,9 +726,9 @@ def tangent_of_(  # pyright: ignore[reportInconsistentOverload]
     simplify: bool = True,
     **point: ExprInput,
 ) -> Callable[[ExprInput], sympy.Expr]:
-    """Return a callable that applies :func:`tangent_of` to its argument.
+    """Return a callable that applies :func:`tangent` to its argument.
 
-    Takes the same keyword arguments as :func:`tangent_of` except ``f`` and
+    Takes the same keyword arguments as :func:`tangent` except ``f`` and
     ``df``, and checks them right away. Only the binding form and the
     ``d``/``at`` form are supported; the parametric form (``x_t``, ``y_t``,
     ``out_x``) is not, since its argument is the curve rather than a single
@@ -701,7 +754,7 @@ def tangent_line_of(
 def tangent_line_of(
     *, df: ExprInput, d: Variable, at: _Point2, y0_name: str = "y"
 ) -> sympy.Expr: ...
-@deprecated("Use plutil.calculus.tangent_of() instead.")
+@deprecated("Use plutil.calculus.tangent() instead.")
 def tangent_line_of(
     *,
     f: ExprInput | None = None,
@@ -710,15 +763,15 @@ def tangent_line_of(
     at: _Point2,
     y0_name: str = "y",
 ) -> sympy.Expr:
-    """Deprecated alias for the ``d``/``at`` form of :func:`tangent_of`."""
+    """Deprecated alias for the ``d``/``at`` form of :func:`tangent`."""
     return _tangent_line_through(f=f, df=df, d=d, at=at, y0_name=y0_name)
 
 
 def _secant_endpoints(
     endpoints: Mapping[str, tuple[ExprInput, ExprInput]],
 ) -> tuple[str, ExprInput, ExprInput]:
-    # Only reachable from secant_of_, where these land in **endpoints.
-    _reject_parametric(endpoints, "secant_of(x_t=..., y_t=..., t=(a, b))")
+    # Only reachable from secant_, where these land in **endpoints.
+    _reject_parametric(endpoints, "secant(x_t=..., y_t=..., t=(a, b))")
     if len(endpoints) != 1:
         raise TypeError(
             "Bind exactly one variable to a pair of endpoints, e.g. x=(0, 2)"
@@ -757,14 +810,14 @@ def _secant_parametric(
 
 
 @overload
-def secant_of(
+def secant(
     f: ExprInput,
     *,
     simplify: bool = True,
     **endpoints: tuple[ExprInput, ExprInput],
 ) -> sympy.Expr: ...
 @overload
-def secant_of(
+def secant(
     *,
     x_t: ExprInput,
     y_t: ExprInput,
@@ -774,7 +827,7 @@ def secant_of(
 ) -> sympy.Expr: ...
 # Overload 1's **endpoints could name `x_t`, `y_t` or `out_x`; the implementation
 # takes those as keywords, so they never reach **endpoints at runtime.
-def secant_of(  # pyright: ignore[reportInconsistentOverload]
+def secant(  # pyright: ignore[reportInconsistentOverload]
     f: ExprInput | None = None,
     *,
     x_t: ExprInput | None = None,
@@ -787,10 +840,10 @@ def secant_of(  # pyright: ignore[reportInconsistentOverload]
 
     There are two forms, chosen by whether ``x_t``/``y_t`` are given:
 
-    - ``secant_of(f, x=(a, b))`` returns the line through ``(a, f(a))`` and
+    - ``secant(f, x=(a, b))`` returns the line through ``(a, f(a))`` and
       ``(b, f(b))``: ``f(a) + (f(b) - f(a)) / (b - a) * (x - a)``. Other
       symbols are treated as constants.
-    - ``secant_of(x_t=x(t), y_t=y(t), t=(a, b))`` returns the line through
+    - ``secant(x_t=x(t), y_t=y(t), t=(a, b))`` returns the line through
       ``(x(a), y(a))`` and ``(x(b), y(b))`` as a function of ``x``,
       ``y(a) + (y(b) - y(a)) / (x(b) - x(a)) * (x - x(a))``. Both ``x_t`` and
       ``y_t`` are required. ``out_x`` names the variable of the result.
@@ -829,7 +882,7 @@ def secant_of(  # pyright: ignore[reportInconsistentOverload]
     return _finish(fa + (fb - fa) / run * (variable - a), simplify)
 
 
-def secant_of_(
+def secant_(
     *, simplify: bool = True, **endpoints: tuple[ExprInput, ExprInput]
 ) -> Callable[[ExprInput], sympy.Expr]:
     """Return a callable that takes the secant of its argument over ``endpoints``.
@@ -842,11 +895,11 @@ def secant_of_(
             one variable is bound to a pair of endpoints.
     """
     _secant_endpoints(endpoints)
-    return lambda f: secant_of(f, simplify=simplify, **endpoints)
+    return lambda f: secant(f, simplify=simplify, **endpoints)
 
 
 @overload
-def arc_length_of(
+def arc_length(
     *,
     t: Variable,
     y_t: ExprInput,
@@ -855,7 +908,7 @@ def arc_length_of(
     evaluate: bool = True,
 ) -> sympy.Expr: ...
 @overload
-def arc_length_of(
+def arc_length(
     *,
     t: Variable,
     dy_t: ExprInput,
@@ -863,7 +916,7 @@ def arc_length_of(
     bounds: tuple[ExprLike, ExprLike] | None = None,
     evaluate: bool = True,
 ) -> sympy.Expr: ...
-def arc_length_of(
+def arc_length(
     *,
     t: Variable,
     x_t: ExprInput | None = None,
@@ -878,11 +931,11 @@ def arc_length_of(
     There are two forms, chosen by whether the curve or its derivatives are
     given:
 
-    - ``arc_length_of(t=t, x_t=x(t), y_t=y(t), bounds=(a, b))`` integrates
+    - ``arc_length(t=t, x_t=x(t), y_t=y(t), bounds=(a, b))`` integrates
       ``sqrt(x'(t)**2 + y'(t)**2)`` over ``bounds``. ``x_t`` defaults to ``t``,
-      so ``arc_length_of(t=x, y_t=f, bounds=(a, b))`` is the length of the
+      so ``arc_length(t=x, y_t=f, bounds=(a, b))`` is the length of the
       graph of ``y = f(x)``.
-    - ``arc_length_of(t=t, dx_t=x'(t), dy_t=y'(t), bounds=(a, b))`` integrates
+    - ``arc_length(t=t, dx_t=x'(t), dy_t=y'(t), bounds=(a, b))`` integrates
       ``sqrt(dx_t**2 + dy_t**2)`` when only the derivatives are known.
       ``dx_t`` defaults to ``1``.
 
@@ -912,3 +965,19 @@ def arc_length_of(
         evaluate=evaluate,
         C=None,
     )
+
+
+# Keep the helpers this module previously imported under their old paths.
+SympyQuestion = _SympyQuestion
+eval_at_ = _eval_at_
+rule = _rule
+
+award_missing_constant_credit = _deprecated_alias(
+    __name__, "award_missing_constant_credit", _award_missing_constant
+)
+missing_constant = _deprecated_alias(__name__, "missing_constant", _missing_constant)
+tangent_of = _deprecated_alias(__name__, "tangent_of", tangent)
+tangent_of_ = _deprecated_alias(__name__, "tangent_of_", tangent_)
+secant_of = _deprecated_alias(__name__, "secant_of", secant)
+secant_of_ = _deprecated_alias(__name__, "secant_of_", secant_)
+arc_length_of = _deprecated_alias(__name__, "arc_length_of", arc_length)

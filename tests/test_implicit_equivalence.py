@@ -13,10 +13,7 @@ from plutil import (
     ImplicitEquivalenceResult,
     ImplicitWitnesses,
     SympyQuestion,
-    check_implicit_equivalence,
     equivalence,
-    validate_implicit_expression_input,
-    validate_implicit_polynomial_input,
 )
 from plutil.tests.helpers import question_data
 
@@ -25,7 +22,7 @@ def test_canonical_form_proves_scaled_and_repeated_residuals_equivalent() -> Non
     x, y = sp.symbols("x y")
     residual = x**2 + y**2 - 1
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual,
         3 * residual**2,
         variables=(x, y),
@@ -44,7 +41,7 @@ def test_canonical_form_proves_scaled_and_repeated_residuals_equivalent() -> Non
 def test_univariate_root_comparison_is_an_exact_fallback() -> None:
     x = sp.Symbol("x")
 
-    result = check_implicit_equivalence(x, x * (x**2 + 1), variables=x)
+    result = equivalence.check_implicit(x, x * (x**2 + 1), variables=x)
 
     assert result.verdict == "equivalent"
     assert result.exact
@@ -138,7 +135,7 @@ def test_point_zero_is_inconclusive_for_minimal_polynomial_failures(
 def test_slices_return_an_exact_counterexample() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x**2 + y**2 - 1,
         x**2 + 2 * y**2 - 1,
         variables=(x, y),
@@ -180,7 +177,7 @@ def test_slice_substitution_stays_in_the_polynomial_domain(
 def test_cad_proves_equal_real_zero_sets_with_different_complex_zero_sets() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x**2 + y**2,
         x**4 + y**4,
         variables=(x, y),
@@ -194,7 +191,7 @@ def test_cad_proves_equal_real_zero_sets_with_different_complex_zero_sets() -> N
 def test_condition_can_remove_an_extra_component() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x * y,
         variables=(x, y),
@@ -208,7 +205,7 @@ def test_condition_can_remove_an_extra_component() -> None:
 def test_interval_domains_are_part_of_the_comparison_region() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x * y,
         variables=(x, y),
@@ -224,7 +221,7 @@ def test_authored_neq_witness_detects_an_isolated_extra_solution() -> None:
     reference = x**2 + y**2
     candidate = reference * ((x - 1) ** 2 + y**2)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference,
         candidate,
         variables=(x, y),
@@ -240,7 +237,7 @@ def test_incorrectly_authored_witness_is_rejected() -> None:
     x, y = sp.symbols("x y")
 
     with pytest.raises(ValueError, match="reference residual"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x**2 + y**2,
             x**2 + y**2,
             variables=(x, y),
@@ -251,7 +248,7 @@ def test_incorrectly_authored_witness_is_rejected() -> None:
 def test_later_authored_counterexample_survives_an_inconclusive_witness() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         y * x ** sp.Rational(-1, 2),
         variables=(x, y),
@@ -272,7 +269,7 @@ def test_candidate_cannot_hide_a_later_incorrect_authored_witness() -> None:
     x, y = sp.symbols("x y")
 
     with pytest.raises(ValueError, match="reference residual"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x,
             y * x ** sp.Rational(-1, 2),
             variables=(x, y),
@@ -288,7 +285,7 @@ def test_nonreal_powered_reference_is_rejected_at_an_authored_witness() -> None:
     reference = x ** sp.Rational(1, 3) + sp.sqrt(y)
 
     with pytest.raises(ValueError, match="finite real value at a witness"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             reference,
             x - y,
             variables=(x, y),
@@ -328,7 +325,7 @@ def test_aborted_authored_witness_pass_cannot_enable_heuristic_acceptance(
         neq={x: 16, y: 0},
     )
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) - y,
         sp.sqrt(x) - y + x,
         variables=(x, y),
@@ -347,7 +344,7 @@ def test_variable_assumptions_cannot_silently_narrow_the_real_domain() -> None:
     positive_x = sp.Symbol("x", positive=True)
 
     with pytest.raises(ValueError, match="only carry the real=True assumption"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             positive_x + 1,
             1,
             variables=positive_x,
@@ -358,7 +355,7 @@ def test_real_variable_assumption_is_applied_to_domain_and_witness_keys() -> Non
     plain_x = sp.Symbol("x")
     real_x = sp.Symbol("x", real=True)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         real_x,
         real_x + 1,
         variables=real_x,
@@ -383,7 +380,7 @@ def test_real_variable_assumption_is_applied_to_parsed_inputs(
 ) -> None:
     real_x = sp.Symbol("x", real=True)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference,
         candidate,
         variables=real_x,
@@ -399,7 +396,7 @@ def test_real_variable_alignment_preserves_rational_power_structure() -> None:
     real_x = sp.Symbol("x", real=True)
     candidate = cast(Any, pl.to_json(sp.sqrt(plain_x**2)))
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         real_x,
         candidate,
         variables=real_x,
@@ -412,7 +409,7 @@ def test_real_variable_alignment_preserves_rational_power_structure() -> None:
 def test_eq_accepts_multiple_witness_points() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x + y,
         variables=(x, y),
@@ -444,7 +441,7 @@ def test_witness_coordinate_can_be_sampled_from_a_domain(
 
     monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x + y,
         variables=(x, y),
@@ -476,7 +473,7 @@ def test_domain_witness_sampling_inherits_the_shared_random_scope(
 
     monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x + y,
         variables=(x, y),
@@ -491,7 +488,7 @@ def test_domain_witness_must_sample_real_values() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="sampled witness coordinates.*real"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             0,
             x,
             variables=x,
@@ -550,10 +547,10 @@ def test_cad_timeout_contract(
 
     def operation() -> Any:
         if entry == "validate":
-            return validate_implicit_expression_input(
+            return equivalence.validate_implicit(
                 SympyQuestion(data, "answer", variables=(x, y)), condition=condition
             )
-        return check_implicit_equivalence(
+        return equivalence.check_implicit(
             reference, candidate, variables=(x, y), condition=condition, seed=0
         )
 
@@ -591,11 +588,11 @@ def test_power_abstraction_propagates_an_enclosing_timeout(
     original = copy.deepcopy(data)
     with pytest.raises(equivalence.timeout_utils.TimeoutExceptionError) as exc_info:
         if entry == "validate":
-            validate_implicit_expression_input(
+            equivalence.validate_implicit(
                 SympyQuestion(data, "answer", variables=x), condition=x >= 0
             )
         else:
-            check_implicit_equivalence(
+            equivalence.check_implicit(
                 "sqrt(x)", "sqrt(x)", variables=x, condition=x >= 0
             )
     assert exc_info.value.timeout is enclosing
@@ -612,7 +609,7 @@ def test_cad_timeout_can_use_an_explicit_witness_fallback(
         _immediate_timeout,
     )
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x * (y**2 + 1),
         variables=(x, y),
@@ -631,14 +628,14 @@ def test_witness_strategy_still_requires_explicit_heuristic_acceptance() -> None
     candidate = x**2 + y * z - 3
     reference = (x**2 + y**2 + z**2) * candidate
 
-    rejected = check_implicit_equivalence(
+    rejected = equivalence.check_implicit(
         reference,
         candidate,
         variables=(x, y, z),
         strategy="witness",
         seed=1234,
     )
-    accepted = check_implicit_equivalence(
+    accepted = equivalence.check_implicit(
         reference,
         candidate,
         variables=(x, y, z),
@@ -670,7 +667,7 @@ def test_cad_limits_fail_closed_before_running_cad() -> None:
     x, y = sp.symbols("x y")
     condition = sp.And(x > -10, x < 10, y > -10, y < 10, x + y > -20)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         x * (y**2 + 1),
         variables=(x, y),
@@ -698,7 +695,7 @@ def test_checker_rejects_inputs_outside_the_bounded_polynomial_contract(
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match=message):
-        check_implicit_equivalence(x, candidate(x), variables=x)
+        equivalence.check_implicit(x, candidate(x), variables=x)
 
 
 @pytest.mark.parametrize("coefficient", [sp.pi, sp.I])
@@ -708,13 +705,13 @@ def test_checker_reports_unsupported_coefficients_as_value_errors(
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="polynomial with rational coefficients"):
-        check_implicit_equivalence(coefficient * x, x, variables=x)
+        equivalence.check_implicit(coefficient * x, x, variables=x)
 
 
 def test_exact_algebraic_constant_is_supported_as_a_rational_power() -> None:
     x = sp.Symbol("x")
 
-    result = check_implicit_equivalence(sp.sqrt(2) * x, x, variables=x)
+    result = equivalence.check_implicit(sp.sqrt(2) * x, x, variables=x)
 
     assert result.verdict == "equivalent"
     assert result.exact
@@ -748,7 +745,7 @@ def test_cad_proves_supported_rational_power_equivalences(
 ) -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference(x, y),
         candidate(x, y),
         variables=(x, y),
@@ -766,7 +763,7 @@ def test_normalization_proves_negative_integer_power_equivalences(
 ) -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x**exponent - y,
         x ** (-exponent) * y - 1,
         variables=(x, y),
@@ -781,7 +778,7 @@ def test_normalization_proves_negative_integer_power_equivalences(
 def test_negative_integer_powers_allow_negative_bases() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x**-1 - y,
         x * y - 1,
         variables=(x, y),
@@ -795,7 +792,7 @@ def test_negative_integer_powers_allow_negative_bases() -> None:
 def test_cad_detects_the_wrong_square_root_branch() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) + y,
         x - y**2,
         variables=(x, y),
@@ -827,7 +824,7 @@ def test_powered_residual_must_be_defined_throughout_the_region(
     reference: str, candidate: str, names: str, condition: Callable[..., sp.Basic]
 ) -> None:
     variables = tuple(sp.symbols(names, seq=True))
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference, candidate, variables=variables, condition=condition(*variables)
     )
     assert result.verdict == "inconclusive"
@@ -844,7 +841,7 @@ def test_candidate_undefined_on_part_of_region_is_inconclusive(
 ) -> None:
     x = sp.Symbol("x")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x - 1,
         sp.sqrt(x - 1),
         variables=x,
@@ -875,7 +872,7 @@ def test_powered_residuals_count_all_generated_cad_variables(
     reference: str, candidate: str, names: str, condition: Callable[..., sp.Basic]
 ) -> None:
     variables = tuple(sp.symbols(names, seq=True))
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference, candidate, variables=variables, condition=condition(*variables)
     )
     assert result.verdict == "inconclusive"
@@ -891,7 +888,7 @@ def test_parse_helper_reports_generated_variable_limit() -> None:
         format_errors={},
     )
 
-    assert not validate_implicit_expression_input(
+    assert not equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x),
         condition=x >= 0,
     )
@@ -985,7 +982,7 @@ def test_powered_abstraction_failures_are_inconclusive(
     x = sp.Symbol("x")
     monkeypatch.setattr(bounds, "polynomial_abstraction", replacement)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x),
         sp.sqrt(x),
         variables=x,
@@ -1001,7 +998,7 @@ def test_nested_rational_powers_are_supported_within_the_variable_limit() -> Non
     x = sp.Symbol("x")
     residual = sp.Pow(sp.sqrt(x), sp.Rational(1, 2), evaluate=False)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual,
         residual,
         variables=x,
@@ -1016,7 +1013,7 @@ def test_nested_negative_integer_power_is_supported_within_the_variable_limit() 
     x = sp.Symbol("x")
     residual = (sp.sqrt(x) + 1) ** -1
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual,
         residual,
         variables=x,
@@ -1030,7 +1027,7 @@ def test_nested_negative_integer_power_is_supported_within_the_variable_limit() 
 def test_sign_flipped_powered_residuals_are_exactly_equivalent() -> None:
     x, y = sp.symbols("x y")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) - y,
         y - sp.sqrt(x),
         variables=(x, y),
@@ -1076,7 +1073,7 @@ def test_powered_solver_abstracts_once_and_shares_one_timeout(
     monkeypatch.setattr(qe, "decide", counted_decide)
     monkeypatch.setattr(equivalence.timeout_utils, "SignalTimeout", counted_timeout)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) + y,
         x - y**2,
         variables=(x, y),
@@ -1105,7 +1102,7 @@ def test_powered_solver_stops_after_an_invalid_domain(
 
     monkeypatch.setattr(qe, "decide", counted_decide)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) + y,
         x - y**2,
         variables=(x, y),
@@ -1143,7 +1140,7 @@ def test_authored_witnesses_and_cad_share_one_timeout_budget(
     monkeypatch.setattr(equivalence, "_point_is_zero", point_check)
     monkeypatch.setattr(equivalence, "_powered_cad_decide", cad_decide)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         sp.sqrt(x) - y,
         sp.sqrt(x) - y + x,
         variables=(x, y),
@@ -1179,12 +1176,12 @@ def test_grading_reproves_domain_after_parse_in_fresh_data(
 
     monkeypatch.setattr(qe, "decide", counted_decide)
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(parse_data, "answer", variables=x),
         condition=x >= 0,
     )
     grade_data = copy.deepcopy(parse_data)
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference,
         SympyQuestion(grade_data, "answer", variables=x),
         variables=x,
@@ -1203,13 +1200,13 @@ def test_grading_does_not_trust_proof_for_a_changed_submission() -> None:
         submitted_answers={"answer": pl.to_json(sp.sqrt(x))}, format_errors={}
     )
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x),
         condition=x >= 0,
     )
     data["submitted_answers"]["answer"] = pl.to_json(sp.sqrt(x - 1))
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         SympyQuestion(data, "answer", variables=x),
         variables=x,
@@ -1227,11 +1224,11 @@ def test_grading_reproves_domain_for_the_current_region() -> None:
         submitted_answers={"answer": pl.to_json(sp.sqrt(x - 1))}, format_errors={}
     )
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x),
         condition=x >= 1,
     )
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x - 1,
         SympyQuestion(copy.deepcopy(data), "answer", variables=x),
         variables=x,
@@ -1253,7 +1250,7 @@ def test_blank_candidate_lens_returns_a_rejected_result(
     x = sp.Symbol("x")
     data = question_data(submitted_answers=submitted_answers, format_errors={})
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x,
         SympyQuestion(data, "answer", variables=x),
         variables=x,
@@ -1282,7 +1279,7 @@ def test_blank_candidate_lens_does_not_hide_author_errors(
     x = sp.Symbol("x")
     data = question_data()
     with pytest.raises(ValueError, match=message):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x, SympyQuestion(data, "answer", variables=x), variables=x, **options(x)
         )
 
@@ -1291,7 +1288,7 @@ def test_rational_power_degree_is_rejected_before_abstraction() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="powered expression"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x ** sp.Rational(5, 2),
             x,
             variables=x,
@@ -1303,7 +1300,7 @@ def test_canonical_strategy_does_not_skip_powered_domain_proof() -> None:
     x, y = sp.symbols("x y")
     residual = x**-1 - y
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual,
         residual,
         variables=(x, y),
@@ -1334,7 +1331,7 @@ def test_powered_residual_limits_are_strategy_independent(
 ) -> None:
     x, y = sp.symbols("x y")
     with pytest.raises(ValueError, match=message):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             residual, x - 1, variables=(x, y), condition=x >= 0, strategy=strategy
         )
 
@@ -1343,7 +1340,7 @@ def test_rational_powers_remain_unsupported_in_region_conditions() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="polynomial with rational coefficients"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             sp.sqrt(x),
             sp.sqrt(x),
             variables=x,
@@ -1358,7 +1355,7 @@ def test_parse_helper_reports_an_unsupported_coefficient_as_a_format_error() -> 
         format_errors={},
     )
 
-    assert not validate_implicit_polynomial_input(
+    assert not equivalence.validate_implicit_polynomial(
         SympyQuestion(data, "answer", variables=x)
     )
     assert data["submitted_answers"]["answer"] is None
@@ -1369,7 +1366,7 @@ def test_malformed_expression_is_reported_as_value_error() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="could not be parsed as an expression"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x**2 - 1,
             cast(Any, "x**2-"),
             variables=x,
@@ -1380,7 +1377,7 @@ def test_malformed_witness_coordinate_is_reported_as_value_error() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="witness coordinate could not be parsed"):
-        check_implicit_equivalence(
+        equivalence.check_implicit(
             x,
             x,
             variables=x,
@@ -1439,7 +1436,7 @@ def test_parse_helper_rejects_an_unsupported_polynomial() -> None:
     )
     lens = SympyQuestion(data, "answer", variables=x)
 
-    assert not validate_implicit_polynomial_input(lens)
+    assert not equivalence.validate_implicit_polynomial(lens)
     assert data["submitted_answers"]["answer"] is None
     assert "total degree" in data["format_errors"]["answer"]
 
@@ -1456,7 +1453,7 @@ def test_parse_helper_cannot_raise_the_checker_polynomial_limits() -> None:
             submitted_answers={"answer": pl.to_json(expression)},
             format_errors={},
         )
-        assert not validate_implicit_polynomial_input(
+        assert not equivalence.validate_implicit_polynomial(
             SympyQuestion(data, "answer", variables=cast(Any, variables)),
             **limits,
         )
@@ -1496,7 +1493,7 @@ def test_parse_helper_accepts_a_supported_polynomial() -> None:
         format_errors={},
     )
 
-    assert validate_implicit_polynomial_input(
+    assert equivalence.validate_implicit_polynomial(
         SympyQuestion(data, "answer", variables=(x, y))
     )
     assert data["format_errors"] == {}
@@ -1509,9 +1506,7 @@ def test_expression_validator_preserves_server_data_for_polynomial() -> None:
     )
     original = copy.deepcopy(data)
 
-    assert validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x)
-    )
+    assert equivalence.validate_implicit(SympyQuestion(data, "answer", variables=x))
     assert data == original
 
 
@@ -1522,7 +1517,7 @@ def test_expression_parse_helper_accepts_a_defined_negative_integer_power() -> N
     )
     original = copy.deepcopy(data)
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x),
         condition=sp.Ne(x, 0),
     )
@@ -1538,7 +1533,7 @@ def test_expression_parse_helper_preserves_element_extensions() -> None:
     )
     original = copy.deepcopy(data)
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x),
         condition=x >= 0,
     )
@@ -1573,7 +1568,7 @@ def test_parse_helper_preserves_answers_on_backend_failure(
 
         monkeypatch.setattr(bounds, "polynomial_abstraction", abstraction)
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x), condition=x >= 0
     )
     assert data == original
@@ -1606,7 +1601,7 @@ def test_expression_parse_helper_propagates_author_setup_errors(
     )
 
     with pytest.raises(ValueError, match=message):
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=x),
             **options(x),
         )
@@ -1634,7 +1629,7 @@ def test_expression_parse_helper_validates_setup_without_a_usable_submission(
     original = copy.deepcopy(data)
 
     with pytest.raises(ValueError, match="condition must be Boolean"):
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=x),
             condition=x + 1,
         )
@@ -1644,7 +1639,7 @@ def test_expression_parse_helper_validates_setup_without_a_usable_submission(
 
 @pytest.mark.parametrize(
     "validator",
-    [validate_implicit_polynomial_input, validate_implicit_expression_input],
+    [equivalence.validate_implicit_polynomial, equivalence.validate_implicit],
 )
 def test_parse_helpers_preserve_an_existing_format_error(
     validator: Callable[[SympyQuestion], bool],
@@ -1694,7 +1689,7 @@ def test_expression_parse_helper_propagates_authored_region_envelope_errors(
     )
 
     with pytest.raises(ValueError, match=reason):
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=(x, y)),
             condition=condition(x, y),
             domains=domains(x) if domains is not None else None,
@@ -1713,7 +1708,7 @@ def test_expression_parse_helper_skips_cad_envelope_for_polynomial_input() -> No
     )
     condition = sp.And(x > 0, x < 10, y > 0, y < 10, x + y < 15)
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=(x, y)),
         condition=condition,
     )
@@ -1731,9 +1726,7 @@ def test_expression_parse_helper_rejects_an_unproved_rational_power_domain() -> 
     )
     expected = copy.deepcopy(data)
 
-    assert not validate_implicit_expression_input(
-        SympyQuestion(data, "answer", variables=x)
-    )
+    assert not equivalence.validate_implicit(SympyQuestion(data, "answer", variables=x))
     assert data["submitted_answers"]["answer"] is None
     assert "powered expressions are real and defined" in data["format_errors"]["answer"]
     expected["submitted_answers"]["answer"] = None
@@ -1748,7 +1741,7 @@ def test_strict_polynomial_parse_helper_still_rejects_rational_powers() -> None:
         format_errors={},
     )
 
-    assert not validate_implicit_polynomial_input(
+    assert not equivalence.validate_implicit_polynomial(
         SympyQuestion(data, "answer", variables=x)
     )
     assert "polynomial with rational coefficients" in data["format_errors"]["answer"]
@@ -1762,7 +1755,7 @@ def test_parse_helper_accepts_a_real_variable_with_plain_serialized_symbols() ->
         format_errors={},
     )
 
-    assert validate_implicit_polynomial_input(
+    assert equivalence.validate_implicit_polynomial(
         SympyQuestion(data, "answer", variables=real_x)
     )
     assert data["format_errors"] == {}
@@ -1777,7 +1770,7 @@ def test_expression_parse_helper_preserves_power_structure_for_real_variables() 
         format_errors={},
     )
 
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=real_x)
     )
     assert data["submitted_answers"]["answer"] == submitted
@@ -1787,7 +1780,7 @@ def test_expression_parse_helper_preserves_power_structure_for_real_variables() 
 def test_empty_region_is_vacuously_equivalent() -> None:
     x = sp.Symbol("x")
 
-    result = check_implicit_equivalence(x, x - 1, variables=x, condition=False)
+    result = equivalence.check_implicit(x, x - 1, variables=x, condition=False)
 
     assert result.verdict == "equivalent"
     assert result.exact
@@ -1797,7 +1790,7 @@ def test_empty_region_is_vacuously_equivalent() -> None:
 def test_semialgebraically_empty_region_is_not_shortcut_as_different() -> None:
     x = sp.Symbol("x")
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         0,
         1,
         variables=x,
@@ -1813,18 +1806,18 @@ def test_region_polynomials_use_the_same_degree_limit_as_residuals() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="total degree"):
-        check_implicit_equivalence(x, x + 1, variables=x, condition=x**5 > 0)
+        equivalence.check_implicit(x, x + 1, variables=x, condition=x**5 > 0)
 
 
 def test_timeout_must_be_positive() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="timeout_seconds must be positive"):
-        check_implicit_equivalence(x, x, variables=x, timeout_seconds=0)
+        equivalence.check_implicit(x, x, variables=x, timeout_seconds=0)
 
 
 def test_slice_count_is_bounded() -> None:
     x = sp.Symbol("x")
 
     with pytest.raises(ValueError, match="slices_per_variable must be between"):
-        check_implicit_equivalence(x, x, variables=x, slices_per_variable=21)
+        equivalence.check_implicit(x, x, variables=x, slices_per_variable=21)
