@@ -1,4 +1,5 @@
 import json as stdlib_json
+from collections import UserList
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from pathlib import Path
@@ -13,7 +14,7 @@ from sympy.abc import x
 
 import plutil
 import plutil.common as common_mod
-from plutil import Choice, ChoiceSet, defmt, fmt
+from plutil import Choice, ChoiceSet, defmt, fmt, vectors
 from plutil.ode import OdeCheckResult
 from plutil.lenses import MultiDict
 
@@ -54,6 +55,23 @@ def test_json_returns_recursive_python_values() -> None:
         "label": "value",
     }
     assert stdlib_json.loads(stdlib_json.dumps(result, allow_nan=False)) == result
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        vectors.vec(x, x + 1),
+        sympy.Tuple(x, x + 1),
+        UserList([x, x + 1]),
+    ],
+)
+def test_json_encodes_vectors_as_lists_of_components(vector: object) -> None:
+    result = fmt.json({"vector": vector})
+
+    assert result == {
+        "vector": [pl.sympy_to_json(x), pl.sympy_to_json(x + 1)],
+    }
+    assert defmt.json(result) == {"vector": [x, x + 1]}
 
 
 def test_mustache_recursively_formats_only_boolean_values() -> None:
@@ -207,6 +225,8 @@ def test_json_supports_compatible_defmt_specs() -> None:
     [
         ({"nested": Decimal("1.2")}, r"at \$\.nested: Decimal"),
         ({"nested": Path("value")}, r"at \$\.nested: .*Path"),
+        ({"nested": b"value"}, r"at \$\.nested: bytes"),
+        ({"nested": bytearray(b"value")}, r"at \$\.nested: bytearray"),
         ({"nested": {1, 2}}, r"at \$\.nested: set"),
         ({"nested": lambda: None}, r"at \$\.nested: function"),
         ({"nested": float("nan")}, r"at \$\.nested: non-finite float"),
