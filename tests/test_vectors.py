@@ -302,10 +302,27 @@ def test_projection_accepts_serialized_components_and_sympy_tuples() -> None:
     assert vectors.project(v, onto) == (x, 0, 0)
     assert vectors.reject(v, onto) == (0, 2, 3)
     assert vectors.along(v, onto) == x
+    assert vectors.away(v, onto) == sp.sqrt(13)
     assert vectors.project((0, 0, 0), onto) == (0, 0, 0)
 
 
-@pytest.mark.parametrize("operation", [vectors.project, vectors.along, vectors.reject])
+def test_away_measures_distance_to_the_line_spanned_by_the_direction() -> None:
+    assert vectors.away((3, -5, 12), onto=(2, 0, 0)) == 13
+    assert vectors.away((3, -5, 12), onto=(-2, 0, 0)) == 13
+    assert vectors.away((-3, 0, 0), onto=(2, 0, 0)) == 0
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        vectors.project,
+        vectors.along,
+        vectors.reject,
+        vectors.away,
+        vectors.projecthat,
+        vectors.rejecthat,
+    ],
+)
 def test_projection_requires_matching_dimensions_and_a_nonzero_self_dot(
     operation,
 ) -> None:
@@ -493,6 +510,14 @@ def test_perphat_normalizes_the_perpendicular_vector() -> None:
 def test_crosshat_normalizes_the_cross_product() -> None:
     assert crosshat((0, 0, 1), (4, 3, 0)) == (sp.Rational(-3, 5), sp.Rational(4, 5), 0)
     assert crosshat((0, 0, 1), (0, 0, 2)) == (0, 0, 0)
+
+
+def test_projecthat_and_rejecthat_normalize_the_components() -> None:
+    unit = sp.sqrt(2) / 2
+    assert vectors.projecthat((-4, 2), onto=(1, 1)) == (-unit, -unit)
+    assert vectors.rejecthat((-4, 2), (1, 1)) == (-unit, unit)
+    assert vectors.projecthat((1, -1), (1, 1)) == (0, 0)
+    assert vectors.rejecthat((2, 2), (1, 1)) == (0, 0)
 
 
 def test_normal_returns_the_gradient_in_canonical_variable_order() -> None:

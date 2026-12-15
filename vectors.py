@@ -333,6 +333,16 @@ def reject(v: VectorInput, onto: VectorInput) -> Vector:
     return sub(v, project(v, onto))
 
 
+def away(v: VectorInput, onto: VectorInput) -> sp.Expr:
+    """Return the Euclidean norm of the perpendicular component of ``v``.
+
+    For real vectors, this is the distance from ``v`` to the line spanned by
+    ``onto``. The same dimension and direction requirements as :func:`reject`
+    apply.
+    """
+    return norm(reject(v, onto))
+
+
 def norm(v: VectorInput, *, n: ExprLike = 2, evaluate: bool = True) -> sp.Expr:
     """Return the symbolic ``n``-norm of a nonempty vector.
 
@@ -702,6 +712,22 @@ def crosshat(left: VectorInput, right: VectorInput) -> tuple[sp.Expr, sp.Expr, s
     returns a zero vector.
     """
     return cast(tuple[sp.Expr, sp.Expr, sp.Expr], hat(cross(left, right)))
+
+
+def projecthat(v: VectorInput, onto: VectorInput) -> Vector:
+    """Normalize :func:`project`, preserving a zero projection as zero.
+
+    Use :func:`along` for the signed scalar projection.
+    """
+    return hat(project(v, onto))
+
+
+def rejecthat(v: VectorInput, onto: VectorInput) -> Vector:
+    """Normalize :func:`reject`, preserving a zero remainder as zero.
+
+    Use :func:`away` for the length of the perpendicular remainder.
+    """
+    return hat(reject(v, onto))
 
 
 are_equivalent_parametric_lines = _deprecated_alias(
