@@ -2369,9 +2369,9 @@ def equivalent(
         `arcsin`:
 
         >>> import sympy as sp
-        >>> from plutil.equivalence import equivalent
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equivalent(
+        >>> equivalence.equivalent(
         ...     sp.asin(x) + sp.acos(x),
         ...     sp.pi / 2,
         ...     n=100,
@@ -2383,7 +2383,7 @@ def equivalent(
         continuous intervals:
 
         >>> k = sp.Symbol("k")
-        >>> equivalent(
+        >>> equivalence.equivalent(
         ...     sp.sin(x + 2 * sp.pi * k),
         ...     sp.sin(x),
         ...     n=100,
@@ -2397,14 +2397,14 @@ def equivalent(
         Python variable holding that symbol has a different name:
 
         >>> displacement = sp.Symbol("x")
-        >>> equivalent(
+        >>> equivalence.equivalent(
         ...     sp.sqrt(displacement**2),
         ...     displacement,
         ...     n=100,
         ...     x=sp.Interval(0, sp.oo),
         ... )
         True
-        >>> equivalent(
+        >>> equivalence.equivalent(
         ...     sp.sqrt(displacement**2),
         ...     displacement,
         ...     n=100,
@@ -2415,7 +2415,7 @@ def equivalent(
         Expressions that differ at every point fail regardless of the sampled
         values:
 
-        >>> equivalent(x, x + x**2 + 1, n=100, x=sp.Reals)
+        >>> equivalence.equivalent(x, x + x**2 + 1, n=100, x=sp.Reals)
         False
     """  # ruff:ignore[docstring-extraneous-exception] (propagated exception)
     variables = sorted(
@@ -2506,9 +2506,9 @@ def equal_or_equivalent(
 
     Examples:
         >>> import sympy as sp
-        >>> from plutil.equivalence import equal_or_equivalent
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equal_or_equivalent((x + 1) ** 2, x**2 + 2 * x + 1, x=sp.Reals)
+        >>> equivalence.equal_or_equivalent((x + 1) ** 2, x**2 + 2 * x + 1, x=sp.Reals)
         True
     """  # ruff:ignore[docstring-extraneous-exception] (propagated exceptions)
     with timeout_utils.SignalTimeout(seconds=symbolic_cutoff_secs):
@@ -2565,9 +2565,9 @@ def equivalent_and_equal(
 
     Examples:
         >>> import sympy as sp
-        >>> from plutil.equivalence import equivalent_and_equal
+        >>> from plutil import equivalence
         >>> x = sp.Symbol("x")
-        >>> equivalent_and_equal(
+        >>> equivalence.equivalent_and_equal(
         ...     sp.sin(x) ** 2 + sp.cos(x) ** 2,
         ...     sp.Integer(1),
         ...     n_checks=100,

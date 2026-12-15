@@ -389,6 +389,9 @@ def award_partial_credit(
     Example:
         For an integral whose correct answer is ``a*x**3/3 + C``::
 
+            import plutil
+            from plutil import award_partial_credit, functions, rule
+
             award_partial_credit(
                 lens,
                 # broken problem, a should never be 0
@@ -396,11 +399,11 @@ def award_partial_credit(
                 # small error in pow rule, denom off by one
                 rule(0.8, submitted_is=a * x**3 / 2 + C),
                 # forgot C
-                rule(0.75, change_correct=lambda correct: eval_at(correct, C=0)),
+                rule(0.75, change_correct=functions.eval_at_(C=0)),
                 # forgot a and C
                 rule(
                     0.7,
-                    satisfies=lambda correct, submitted: sympy_eq(
+                    satisfies=lambda correct, submitted: plutil.eq(
                         correct / a, submitted
                     ),
                 ),

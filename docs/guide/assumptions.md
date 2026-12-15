@@ -10,14 +10,15 @@ matches the variable assumptions serialized in PrairieLearn `SympyJson` data.
 An assumption that SymPy cannot determine does not count as a match.
 
 ```python
-from plutil import check
 import sympy
+
+from plutil import assumptions
 
 p = sympy.Symbol("p", positive=True, integer=True)
 n = sympy.Symbol("n", integer=True)
 
-check(p, n, integer=True)  # -> True: both values are integers
-check(p, n, positive=True)  # -> False: n is not positive
+assumptions.check(p, n, integer=True)  # -> True: both values are integers
+assumptions.check(p, n, positive=True)  # -> False: n is not positive
 ```
 
 Both dimensions use all semantics: every supplied value must match every

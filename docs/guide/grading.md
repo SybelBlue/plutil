@@ -1,11 +1,11 @@
 # Scoring and partial credit
 
-Full API reference: {py:mod}`plutil.common`, {py:mod}`plutil.partial_credit`,
+Full API reference: {py:mod}`plutil.lenses`, {py:mod}`plutil.partial_credit`,
 {py:mod}`plutil.sets`.
 
 ## Set domain validation
 
-`reject_set_outside_domain(lens, domain, *, nested_set_checking=..., message=...)`
+`sets.reject_set_outside_domain(lens, domain, *, nested_set_checking=..., message=...)`
 adds a format error when a submitted finite set or interval is not provably
 inside the authored {py:class}`plutil.rand.sp.Domain`. Finite-set membership,
 interval containment, and indeterminate symbolic checks are handled
@@ -26,11 +26,11 @@ answer without displaying feedback.
 ```python
 import sympy as sp
 
-from plutil import SympyQuestion, reject_set_outside_domain
+from plutil import SympyQuestion, sets
 
 
 def parse(data):
-    reject_set_outside_domain(
+    sets.reject_set_outside_domain(
         SympyQuestion(data, "critical-points", variables="x"),
         sp.Interval(-2, 2),
         message="Every critical point must be in {domain}.",
@@ -72,7 +72,7 @@ updated. An empty group returns `False`. Repeated lenses that refer to the same
 answer name in the same question data are scored only once.
 
 ```python
-from plutil import SympyQuestion, set_group_rich_score
+from plutil import SympyQuestion, lenses
 
 
 def grade(data):
@@ -81,7 +81,7 @@ def grade(data):
         SympyQuestion(data, "component-y", variables="x"),
         SympyQuestion(data, "component-z", variables="x"),
     ]
-    set_group_rich_score(
+    lenses.set_group_rich_score(
         vector,
         0.75,
         feedback="Your components are mutually consistent.",
@@ -198,9 +198,8 @@ Returns `True` if a score was written; `False` if grading was skipped or no
 answer or rule matched.
 
 ```python
-from plutil import award_partial_credit, eq, rule
-from plutil.lenses import SympyQuestion
-from plutil.calculus import derivative
+import plutil
+from plutil import SympyQuestion, award_partial_credit, calculus, rule
 
 
 def grade(data):
@@ -208,9 +207,9 @@ def grade(data):
         SympyQuestion(data, "f", variables="x"),
         rule(
             0.8,
-            satisfies=lambda correct, submitted: eq(
-                derivative(correct, d="x"),
-                derivative(submitted, d="x"),
+            satisfies=lambda correct, submitted: plutil.eq(
+                calculus.derivative(correct, d="x"),
+                calculus.derivative(submitted, d="x"),
             ),
         ),
         feedback="Derivative matches; check the original function.",
@@ -253,7 +252,7 @@ and exact matches are left unchanged.
 ```python
 import sympy as sp
 
-from plutil import SympyQuestion, award_interval_clusivity_credit
+from plutil import SympyQuestion, partial_credit
 
 x = sp.Symbol("x", real=True)
 
@@ -266,7 +265,7 @@ def generate(data):
 def grade(data):
     domain = SympyQuestion(data, "domain", variables=x)
     # A submitted interval of [-|x|, |x|] gains partial credit under this scheme.
-    award_interval_clusivity_credit(domain)
+    partial_credit.award_interval_clusivity_credit(domain)
 ```
 
 Here the correct interval is $(-|x|, |x|)$, while the closed submission
@@ -299,9 +298,9 @@ Use `change_both` when both answers need the same normalization. It also accepts
 multiple functions and tries each one as a separate rule.
 
 ```python
-from plutil import award_partial_credit, rule
-from plutil.lenses import SympyQuestion
 from sympy import Symbol
+
+from plutil import SympyQuestion, award_partial_credit, rule
 
 x = Symbol("x")
 

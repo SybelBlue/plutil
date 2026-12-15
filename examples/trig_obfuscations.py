@@ -6,7 +6,8 @@ Run with ``uv run python examples/trig_obfuscations.py``.
 from sympy import sec, tan
 from sympy.abc import x
 
-from plutil import function_names, obfuscations, rand
+import plutil
+from plutil import obfuscations, rand
 
 
 def describe(index: int, candidate: obfuscations.TrigObfuscation) -> None:
@@ -14,7 +15,7 @@ def describe(index: int, candidate: obfuscations.TrigObfuscation) -> None:
     print(f"Candidate {index} (gas={candidate.gas})")
     print(f"  source:    {candidate.source}")
     print(f"  rewritten: {candidate.rewritten}")
-    print(f"  functions: {sorted(function_names(candidate.rewritten))}")
+    print(f"  functions: {sorted(plutil.function_names(candidate.rewritten))}")
 
 
 def main() -> None:

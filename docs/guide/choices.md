@@ -15,23 +15,22 @@ Build `pl-answer` options for `pl-multiple-choice` and `pl-checkbox` during
 ```python
 from typing import Literal
 
-from plutil import MultipleChoiceQuestion
-from plutil.choices import Choice, checkbox, multiple_choice
+from plutil import Choice, MultipleChoiceQuestion, choices
 
 type Outcome = Literal["converges", "diverges", "inconclusive"]
 
 
 def generate(data):
-    multiple_choice(
+    choices.multiple_choice(
         Choice[Outcome]("proves convergence", tag="converges", feedback="…"),
         Choice[Outcome]("proves divergence", tag="diverges"),
         Choice[Outcome]("is inconclusive", tag="inconclusive"),
         correct="converges",  # option text or tag; one or a sequence
     ).store(data, "conclusion")  # -> params["conclusion_options"]
 
-    checkbox(r"\(p = 2\)", r"\(p = 1\)", r"\(x = 2\)", correct=r"\(p = 2\)").store(
-        data, "p_values"
-    )
+    choices.checkbox(
+        r"\(p = 2\)", r"\(p = 1\)", r"\(x = 2\)", correct=r"\(p = 2\)"
+    ).store(data, "p_values")
 
 
 def grade(data):

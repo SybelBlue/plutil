@@ -6,9 +6,10 @@ Full API reference: {py:mod}`plutil.fabc`.
 and also provides uppercase Greek names:
 
 ```python
-from plutil.fabc import Omega, f
 from sympy.abc import x
 
-f_x = f(x)
-assert plutil.sympy(Omega(x)) == "\Omega(x)"
+from plutil import fabc, fmt
+
+f_x = fabc.f(x)
+assert fmt.latex(fabc.Omega(x)) == r"\Omega{\left(x \right)}"
 ```

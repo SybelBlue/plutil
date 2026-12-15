@@ -217,9 +217,9 @@ def setrec[V](
     an existing value.
 
     Example:
-        ``d = {}; setrec(d, "a", "b", "c", v=7)`` mutates the input to
-        ``d == {"a": {"b": {"c": 7}}}`` and returns ``7``.
-        Calling ``setrec(d, "a", default=0)`` performs no operations.
+        Starting with an empty dictionary ``d``, ``plutil.setrec(d, "a", "b", "c", v=7)``
+        sets ``d`` to ``{"a": {"b": {"c": 7}}}`` and returns ``7``.
+        Calling ``plutil.setrec(d, "a", default=0)`` leaves that entry intact.
     """
     ks = [k0, *keys]
     last = ks.pop()
@@ -275,9 +275,10 @@ def to_expr(expr: ParsableValue, variables: OneOrMore[Variable] = ()) -> SympyVa
 
     For example::
 
-        >>> to_expr("2*x + 1", variables="x")
+        >>> import plutil
+        >>> plutil.to_expr("2*x + 1", variables="x")
         2*x + 1
-        >>> type(to_expr(0.5))
+        >>> type(plutil.to_expr(0.5))
         <class 'sympy.core.numbers.Float'>
 
     Args:
@@ -430,10 +431,12 @@ def function_names(value: ExprLike | None) -> frozenset[str]:
     contain no applied functions.
 
     Examples:
+        >>> import plutil
+        >>> import sympy
         >>> x = sympy.Symbol("x")
-        >>> function_names(sympy.sin(sympy.exp(x))) == frozenset({"exp", "sin"})
+        >>> plutil.function_names(sympy.sin(sympy.exp(x))) == frozenset({"exp", "sin"})
         True
-        >>> function_names(1)
+        >>> plutil.function_names(1)
         frozenset()
     """
     if value is None:
@@ -472,13 +475,15 @@ def is_trivial(
 
     For example::
 
+        >>> import plutil
+        >>> import sympy
         >>> x, y = sympy.symbols("x y")
         >>> value = x**2 + 1
-        >>> is_trivial(value, constant_in=x)
+        >>> plutil.is_trivial(value, constant_in=x)
         False
-        >>> is_trivial(value, min_terms=3)
+        >>> plutil.is_trivial(value, min_terms=3)
         True
-        >>> is_trivial(value, constant_in=(x, y), min_terms=2)
+        >>> plutil.is_trivial(value, constant_in=(x, y), min_terms=2)
         True
 
     Args:
