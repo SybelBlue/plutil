@@ -52,6 +52,29 @@ supplied as the sole argument; an empty vector raises `ValueError`, and
 combining it with other arguments raises `TypeError`. Supplying `n` requires
 exactly one scalar component.
 
+## Componentwise operations
+
+{py:func}`~plutil.vectors.zip` groups corresponding components from any number
+of operands. It repeats scalars across the vector dimension, and all vectors
+must be nonempty and have the same dimension. Pass `with_` to call a function
+with each group of SymPy expressions in operand order. The return value is a
+tuple of groups, or a tuple of callback results when `with_` is supplied.
+Scalar-only operands form one group.
+
+`add`, `sub`, `mul`, and `div` use the same broadcasting rules and return a
+tuple of SymPy expressions. Each takes one or more operands, and `sub` and
+`div` apply them from left to right.
+
+```python
+from plutil import vectors
+
+vectors.zip((1, 2), 3)  # -> ((1, 3), (2, 3))
+vectors.zip(10, (1, 2), with_=lambda a, b: a - b)  # -> (9, 8)
+vectors.add(1, (2, 3), (4, 5))  # -> (7, 9)
+vectors.mul((2, 3), 4)  # -> (8, 12)
+vectors.div(12, (2, 3), 2)  # -> (3, 2)
+```
+
 ## Vector relationships
 
 `dot(left, right)` returns a SymPy expression for nonempty vectors of the same

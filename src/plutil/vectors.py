@@ -7,9 +7,11 @@ component sequences are not treated as vectors.
 
 from __future__ import annotations
 
+import builtins
+import operator
 from collections.abc import Callable, Sequence
-from functools import wraps
-from itertools import combinations
+from functools import reduce, wraps
+from itertools import combinations, repeat
 from typing import TypeIs, cast, overload
 
 import prairielearn as pl
@@ -135,6 +137,64 @@ def _sympify_vector(vector: VectorInput) -> Vector:
     return tuple(_input_to_expr(pl.from_json(component)) for component in vector)
 
 
+@overload
+def zip(*vecs: ExprInput | VectorInput, with_: None = None) -> tuple[Vector, ...]: ...
+@overload
+def zip[Result](
+    *vecs: ExprInput | VectorInput, with_: Callable[..., Result]
+) -> tuple[Result, ...]: ...
+def zip[Result](
+    *vecs: ExprInput | VectorInput, with_: Callable[..., Result] | None = None
+) -> tuple[Vector, ...] | tuple[Result, ...]:
+    """Combine corresponding components of vectors and broadcast scalars.
+
+    With ``with_``, call it as ``with_(a, b, ...)`` for each component position
+    and return its results in a tuple. The arguments are SymPy expressions in
+    operand order. With the default ``None``, return the component groups as
+    tuples. Scalar-only inputs form one group, and no inputs return ``()``.
+
+    Raises:
+        ValueError: If a vector is empty or vector dimensions differ.
+    """
+    dimensions = {len(value) for value in vecs if _is_vector_input(value)}
+    if 0 in dimensions or len(dimensions) > 1:
+        raise ValueError("zip requires nonempty vectors of equal dimension")
+    dimension = next(iter(dimensions), 1)
+
+    columns = (
+        _sympify_vector(value)
+        if _is_vector_input(value)
+        else repeat(_input_to_expr(pl.from_json(value)), dimension)
+        for value in vecs
+    )
+    groups = builtins.zip(*columns, strict=True)
+    if with_ is None:
+        return tuple(groups)
+    return tuple(with_(*group) for group in groups)
+
+
+def add(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Vector:
+    """Add operands componentwise with scalar broadcasting as in :func:`zip`."""
+    return zip(first, *rest, with_=lambda *components: reduce(operator.add, components))
+
+
+def sub(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Vector:
+    """Subtract operands componentwise from left to right, broadcasting scalars."""
+    return zip(first, *rest, with_=lambda *components: reduce(operator.sub, components))
+
+
+def mul(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Vector:
+    """Multiply operands componentwise with scalar broadcasting as in :func:`zip`."""
+    return zip(first, *rest, with_=lambda *components: reduce(operator.mul, components))
+
+
+def div(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Vector:
+    """Divide operands componentwise from left to right, broadcasting scalars."""
+    return zip(
+        first, *rest, with_=lambda *components: reduce(operator.truediv, components)
+    )
+
+
 def _is_zero_vector(
     vector: Vector,
     *,
@@ -157,7 +217,7 @@ def _dot_product(
     return sum(
         (
             left_component * right_component
-            for left_component, right_component in zip(left, right)
+            for left_component, right_component in builtins.zip(left, right)
         ),
         start=sp.S.Zero,
     )
@@ -273,7 +333,7 @@ def normal(surface: ExprInput, *, at: VectorInput | None = None) -> Vector:
     point = _sympify_vector(at)
     if len(point) != len(variables):
         raise ValueError("point dimension must match the surface variables")
-    substitutions = tuple(zip(variables, point))
+    substitutions = tuple(builtins.zip(variables, point))
     return tuple(
         require_expr(component.subs(substitutions, simultaneous=True))
         for component in result
@@ -475,7 +535,7 @@ def same_parametric_line(
 
     offset = tuple(
         left_component - right_component
-        for left_component, right_component in zip(left_point, right_point)
+        for left_component, right_component in builtins.zip(left_point, right_point)
     )
     return _is_zero_vector(
         offset,
