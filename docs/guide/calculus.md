@@ -107,6 +107,31 @@ a string or a SymPy symbol. The final result is simplified by default; pass
 `simplify=False` to preserve the expression produced directly by the
 derivative and quotient operations.
 
+### `extrema(f=None, *, df=None, d, check_endpoints=True, **domains)`
+
+Find local minima and maxima as a tuple of `(input, f(input))` pairs. Pass a
+variable name or symbol as `d`. Use a keyword named for that variable to
+restrict the search to a SymPy set. The default is `S.Reals`. Use
+`check_endpoints=False` to search only the interior of the domain.
+
+Pass `df` when you only have the derivative. The returned values come from a
+SymPy antiderivative with no added constant. If you pass both arguments, the
+function uses `f`.
+
+```python
+from plutil import calculus
+from sympy import Interval
+from sympy.abc import x
+
+calculus.extrema(x**2, d=x, x=Interval(-2, 3))  # -> ((-2, 4), (0, 0), (3, 9))
+calculus.extrema(x**2, d=x, x=Interval(-2, 3), check_endpoints=False)  # -> ((0, 0),)
+calculus.extrema(df=2 * x, d=x, x=Interval(-2, 3))  # -> ((-2, 4), (0, 0), (3, 9))
+```
+
+SymPy must determine the real continuity domain and resolve the search to
+finitely many candidates. For periodic functions with infinitely many extrema,
+give a bounded interval.
+
 ### `tangent(f, **point) -> Expr`
 
 Return the tangent line to `f` at a point. Bind the input variable the same

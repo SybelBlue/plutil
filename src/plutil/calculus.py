@@ -12,6 +12,7 @@ from warnings import deprecated
 
 import prairielearn.sympy_utils as psu
 import sympy
+from sympy.calculus.util import continuous_domain as _continuous_domain
 
 from ._compat import deprecated_alias as _deprecated_alias
 from .common import (
@@ -32,12 +33,14 @@ from .feedback import missing_constant as _missing_constant
 from .functions import (
     _finish,
     _finite_at,
+    _require_set,
     _resolve_symbol,
     eval_at,
     translate_through,
 )
 from .functions import eval_at_ as _eval_at_
 from .lenses import SympyQuestion as _SympyQuestion
+from .sets import _finite_set_values
 from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
 
 
@@ -404,6 +407,115 @@ def mean_value_theorem(
             raise TypeError(f"Expected a SymPy solution, got {type(solution).__name__}")
         solutions.append(require_expr(solution))
     return tuple(solutions), mean_val
+
+
+def extrema(
+    f: ExprInput | None = None,
+    *,
+    df: ExprInput | None = None,
+    d: Variable,
+    check_endpoints: bool = True,
+    **domains: sympy.Set,
+) -> tuple[tuple[sympy.Expr, sympy.Expr], ...]:
+    """Return the local extrema of ``f`` as ``(input, f(input))`` pairs.
+
+    Pass ``f`` directly or supply its derivative as ``df``. In the derivative
+    form, evaluate a SymPy antiderivative with no added constant. If both
+    arguments are supplied, use ``f``.
+
+    Pass a variable name or symbol as ``d``. Use its name as a keyword to
+    restrict the search to a SymPy set, for example ``x=Interval(-2, 3)``.
+    The default restriction is ``S.Reals``. Included endpoints are tested
+    from within the real domain of ``f`` unless ``check_endpoints=False``.
+
+    Raises:
+        ValueError: If neither ``f`` nor ``df`` is supplied, ``df`` has no explicit
+            antiderivative, the candidate set is unresolved or infinite, or
+            SymPy cannot classify a candidate.
+        NotImplementedError: If SymPy cannot determine the domain.
+    """
+    source = f if f is not None else df
+    if source is None:
+        raise ValueError("At least one of f and df must be specified")
+
+    expression = _input_to_expr(source)
+    name = var_name(d)
+    domain = _require_set(domains.pop(name, sympy.S.Reals))
+    if domains:
+        raise TypeError(f"Expected a domain keyword for {name!r}, got {tuple(domains)}")
+
+    variable = _resolve_symbol(expression, d) if isinstance(d, str) else d
+    x = sympy.Dummy(name, real=True)
+    expression = require_expr(expression.subs(variable, x))
+    if f is None:
+        slope = expression
+        expression = integrate(slope, d=x, C=None)
+        if expression.has(sympy.Integral):
+            raise ValueError("Could not find an explicit antiderivative for df")
+    else:
+        slope = derivative(expression, d=x)
+
+    domain = _require_set(_continuous_domain(expression, x, domain))
+    endpoints = (
+        domain.intersect(domain.boundary) if check_endpoints else sympy.S.EmptySet
+    )
+    search_domain = domain if check_endpoints else domain.interior
+
+    stationary = _require_set(sympy.solveset(slope, x, domain=search_domain))
+    # Expose zeros of sign arguments as possible singularities, since the
+    # derivative of Abs can jump at a corner.
+    slope_for_singularities = slope.replace(
+        sympy.sign, lambda arg: arg / sympy.Abs(arg)
+    )
+    singular = _require_set(
+        sympy.singularities(slope_for_singularities, x, domain=search_domain)
+    )
+    candidates = sympy.Union(endpoints, stationary, singular)
+    if candidates == sympy.S.EmptySet:
+        return ()
+    candidate_values = _finite_set_values(candidates)
+    if candidate_values is None:
+        raise ValueError(
+            f"Expected a finite set of extrema candidates, got {candidates}"
+        )
+
+    points = [require_expr(point) for point in candidate_values]
+    try:
+        points = sorted(points)
+    except TypeError:
+        points.sort(key=sympy.default_sort_key)
+
+    result = []
+    for point in points:
+        try:
+            value = _finite_at(expression, {x: point}, "f")
+        except ValueError:
+            continue
+        if value.is_real is False:
+            continue
+
+        difference = sympy.sign(expression - value)
+        sides: tuple[Literal["-", "+"], ...] = ("-", "+")
+        if endpoints.contains(point) == sympy.true:
+            sides = _extrema_endpoint_sides(domain, point)
+        signs = {sympy.limit(difference, x, point, dir=side) for side in sides}
+        if not signs <= {-1, 0, 1}:
+            raise ValueError(f"Could not classify the extremum candidate at {point}")
+        if signs <= {0, 1} or signs <= {-1, 0}:
+            result.append((point, _finish(value, simplify=True)))
+    return tuple(result)
+
+
+def _extrema_endpoint_sides(
+    domain: sympy.Set, point: sympy.Expr
+) -> tuple[Literal["-", "+"], ...]:
+    """Find the directions from which domain points approach an endpoint."""
+    sides: list[Literal["-", "+"]] = []
+    if domain.intersect(sympy.Interval.open(-sympy.oo, point)).closure.contains(point):
+        sides.append("-")
+    if domain.intersect(sympy.Interval.open(point, sympy.oo)).closure.contains(point):
+        sides.append("+")
+    return tuple(sides)
 
 
 @overload
