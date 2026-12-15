@@ -20,7 +20,9 @@ from plutil.calculus import (
     integrate,
     integrate_,
     mean_value_theorem,
+    mvt,
     parametric_derivative,
+    reimann_sum,
     secant,
     secant_,
     tangent,
@@ -418,36 +420,43 @@ def test_tangent_of_through_requires_function_or_derivative():
         tangent(d=x, at=(2, 4))  # pyright: ignore[reportCallIssue]
 
 
-def test_mean_value_theorem_returns_solutions_and_average_value():
-    solutions, average = mean_value_theorem(x**2, d=x, bounds=(0, 2))
+def test_mvt_returns_solutions_and_average_value():
+    solutions, average = mvt(x**2, d=x, bounds=(0, 2))
 
     assert solutions == (2 * sympy.sqrt(3) / 3,)
     assert eq(average, sympy.Rational(4, 3))
 
 
-def test_mean_value_theorem_excludes_solutions_outside_bounds():
-    solutions, average = mean_value_theorem(x**2, d=x, bounds=(1, 2))
+def test_mvt_excludes_solutions_outside_bounds():
+    solutions, average = mvt(x**2, d=x, bounds=(1, 2))
 
     assert solutions == (sympy.sqrt(21) / 3,)
     assert eq(average, sympy.Rational(7, 3))
 
 
-def test_mean_value_theorem_returns_multiple_solutions():
-    solutions, average = mean_value_theorem(x**2, d=x, bounds=(-2, 2))
+def test_mvt_returns_multiple_solutions():
+    solutions, average = mvt(x**2, d=x, bounds=(-2, 2))
 
     expected = 2 * sympy.sqrt(3) / 3
     assert set(solutions) == {-expected, expected}
     assert eq(average, sympy.Rational(4, 3))
 
 
-def test_mean_value_theorem_rejects_zero_width_interval():
+def test_mvt_rejects_zero_width_interval():
     with pytest.raises(ZeroDivisionError):
-        mean_value_theorem(x**2, d=x, bounds=(1, 1))
+        mvt(x**2, d=x, bounds=(1, 1))
 
 
-def test_mean_value_theorem_rejects_reversed_interval():
+def test_mvt_rejects_reversed_interval():
     with pytest.raises(ValueError):
-        mean_value_theorem(x**2, d=x, bounds=(2, 1))
+        mvt(x**2, d=x, bounds=(2, 1))
+
+
+def test_mean_value_theorem_is_deprecated_alias_for_mvt():
+    expected = mvt(x**2, d=x, bounds=(0, 2))
+
+    with pytest.warns(DeprecationWarning, match=r"Use plutil\.calculus\.mvt\(\)"):
+        assert mean_value_theorem(x**2, d=x, bounds=(0, 2)) == expected
 
 
 def test_extrema_returns_local_extrema_and_skips_stationary_inflections():
@@ -497,10 +506,8 @@ def test_extrema_finds_a_corner_with_nonzero_slopes():
         ("midpoint", 4, sympy.Rational(21, 64)),
     ],
 )
-def test_approximate_area_supports_each_method_at_multiple_resolutions(
-    method, n, expected
-):
-    area = approximate_area(x**2, d="x", bounds=(0, 1), n=n, method=method)
+def test_reimann_sum_supports_each_method(method, n, expected):
+    area = reimann_sum(x**2, d="x", bounds=(0, 1), n=n, method=method)
 
     assert eq(area, expected)
 
@@ -516,9 +523,7 @@ def test_approximate_area_supports_each_method_at_multiple_resolutions(
         ("midpoint", 4, sympy.Rational(21, 64)),
     ],
 )
-def test_approximate_area_uses_table_values_for_each_method_at_multiple_resolutions(
-    method, n, expected
-):
+def test_reimann_sum_uses_table_values_for_each_method(method, n, expected):
     table = {
         0: 0,
         0.125: sympy.Rational(1, 64),
@@ -531,16 +536,28 @@ def test_approximate_area_uses_table_values_for_each_method_at_multiple_resoluti
         1: 1,
     }
 
-    area = approximate_area(table, d="x", bounds=(0, 1), n=n, method=method)
+    area = reimann_sum(table, d="x", bounds=(0, 1), n=n, method=method)
 
     assert eq(area, expected)
 
 
-def test_approximate_area_preserves_native_numeric_table_results() -> None:
-    area = approximate_area({0: 0, 0.5: 1}, d="x", bounds=(0, 1), n=2, method="left")
+def test_reimann_sum_preserves_native_numeric_table_results() -> None:
+    area = reimann_sum({0: 0, 0.5: 1}, d="x", bounds=(0, 1), n=2, method="left")
 
     assert isinstance(area, float)
     assert area == 0.5
+
+
+def test_approximate_area_is_deprecated_alias_for_reimann_sum():
+    table = {0: 0, 0.5: 1}
+    expected = reimann_sum(table, d=x, bounds=(0, 1), n=2, method="left")
+
+    with pytest.warns(
+        DeprecationWarning, match=r"Use plutil\.calculus\.reimann_sum\(\)"
+    ):
+        result = approximate_area(table, d=x, bounds=(0, 1), n=2, method="left")
+
+    assert result == expected
 
 
 def test_award_missing_constant_credit_grants_partial_credit(monkeypatch):
