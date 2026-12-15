@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import builtins
 import operator
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import reduce, wraps
-from itertools import combinations, repeat
+from itertools import combinations, islice, repeat
 from typing import Literal, TypeIs, cast, overload
 
 import prairielearn as pl
@@ -53,43 +53,52 @@ def _is_vector_input(value: ExprInput | VectorInput) -> TypeIs[VectorInput]:
 
 
 @overload
-def vec(vector: VectorInput, /) -> Vector: ...
+def vec(vector: Iterable[ExprInput] | sp.Tuple, /) -> Vector: ...
 @overload
 def vec(first: ExprInput, /, *components: ExprInput) -> Vector: ...
 @overload
-def vec(value: ExprInput, /, *, n: int) -> Vector: ...
+def vec(value: ExprInput | Iterable[ExprInput] | sp.Tuple, /, *, n: int) -> Vector: ...
 def vec(
-    first: ExprInput | VectorInput,
+    first: ExprInput | Iterable[ExprInput] | sp.Tuple,
     /,
     *components: ExprInput,
     n: int | None = None,
 ) -> Vector:
-    """Normalize a vector, construct one from components, or repeat a scalar.
+    """Construct a vector from an iterable, individual components, or a scalar.
 
-    ``vec([1, x, 3])`` normalizes an existing vector's components.
+    ``vec(iterable)`` consumes a finite iterable of components.
+    ``vec(iterable, n=3)`` takes the first three components, which also works
+    with infinite iterables such as :func:`plutil.rand.factory` results.
     ``vec(1, x, 3)`` returns ``(1, x, 3)`` with sympified components.
     ``vec(x, n=3)`` repeats ``x`` to return ``(x, x, x)``. Components accept
-    the same parsed or serialized symbolic inputs as the other vector helpers.
-    A vector input must be nonempty and supplied as the sole argument.
+    parsed expressions and serialized PrairieLearn symbolic inputs.
 
     Raises:
         TypeError: If a component cannot be parsed to a SymPy expression,
-            ``n`` is not a Python integer or is a boolean, or ``n`` is
-            supplied without exactly one scalar component. Also raised if a
-            vector input is combined with other arguments.
-        ValueError: If a vector input is empty or ``n`` is not positive.
+            ``n`` is not a Python integer or is a boolean, or extra positional
+            components are supplied with an iterable or with ``n``.
+        ValueError: If an iterable is empty, has fewer than ``n`` components,
+            or ``n`` is not positive.
     """
-    if _is_vector_input(first):
-        if components or n is not None:
+    if n is not None:
+        _validate_dimension(n)
+
+    # Serialized symbolic inputs are mappings and represent scalar components.
+    if isinstance(first, (Iterable, sp.Tuple)) and not isinstance(
+        first, (sp.Expr, Mapping, str, bytes, bytearray)
+    ):
+        if components:
             raise TypeError("a vector input must be the only argument to vec")
-        if not first:
+        vector = _sympify_vector(islice(first, n))
+        if n is not None and len(vector) < n:
+            raise ValueError(f"vec requires at least {n} components when n is supplied")
+        if not vector:
             raise ValueError("vec requires at least one component")
-        return _sympify_vector(first)
+        return vector
 
     if n is None:
         return _sympify_vector((first, *components))
 
-    _validate_dimension(n)
     if components:
         raise TypeError("vec with n requires exactly one component")
     return _sympify_vector((first,)) * n
@@ -135,7 +144,7 @@ def basis(i: int, *, n: int) -> Vector:
     return tuple(sp.S.One if j == i else sp.S.Zero for j in range(n))
 
 
-def _sympify_vector(vector: VectorInput) -> Vector:
+def _sympify_vector(vector: Iterable[object]) -> Vector:
     return tuple(_input_to_expr(pl.from_json(component)) for component in vector)
 
 
@@ -270,6 +279,58 @@ def dot(
     if not _same_nonzero_dimension(left_vector, right_vector):
         raise ValueError("dot product requires nonempty vectors of equal dimension")
     return _dot_product(left_vector, right_vector)
+
+
+def _projection_products(v: Vector, onto: Vector) -> tuple[sp.Expr, sp.Expr]:
+    if not _same_nonzero_dimension(v, onto):
+        raise ValueError("projection requires nonempty vectors of equal dimension")
+    squared_length = _dot_product(onto, onto)
+    if eq(squared_length, sp.S.Zero):
+        raise ValueError(
+            "projection direction must have a nonzero dot product with itself"
+        )
+    return _dot_product(v, onto), squared_length
+
+
+def project(v: VectorInput, onto: VectorInput) -> Vector:
+    """Return the orthogonal projection of ``v`` onto the direction ``onto``.
+
+    Multiply ``onto`` by ``dot(v, onto) / dot(onto, onto)``. The dot products
+    use the same bilinear convention as :func:`dot`.
+
+    Raises:
+        ValueError: If either vector is empty, their dimensions differ, or
+            ``dot(onto, onto)`` is zero.
+    """
+    direction = _sympify_vector(onto)
+    product, squared_length = _projection_products(_sympify_vector(v), direction)
+    scale = product / squared_length
+    return tuple(scale * component for component in direction)
+
+
+def along(v: VectorInput, onto: VectorInput) -> sp.Expr:
+    """Return the signed scalar projection of ``v`` along ``onto``.
+
+    Compute ``dot(v, onto) / sqrt(dot(onto, onto))``. For real vectors, the
+    result changes sign when the direction is reversed.
+
+    Raises:
+        ValueError: If either vector is empty, their dimensions differ, or
+            ``dot(onto, onto)`` is zero.
+    """
+    product, squared_length = _projection_products(
+        _sympify_vector(v), _sympify_vector(onto)
+    )
+    return product / sp.sqrt(squared_length)
+
+
+def reject(v: VectorInput, onto: VectorInput) -> Vector:
+    """Return the component of ``v`` perpendicular to the direction ``onto``.
+
+    Subtract :func:`project` from ``v``, with the same dimension and direction
+    requirements.
+    """
+    return sub(v, project(v, onto))
 
 
 def norm(v: VectorInput, *, n: ExprLike = 2, evaluate: bool = True) -> sp.Expr:

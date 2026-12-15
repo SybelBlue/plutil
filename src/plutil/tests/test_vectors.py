@@ -5,7 +5,7 @@ import prairielearn.sympy_utils as psu
 import pytest
 import sympy as sp
 
-from plutil import vectors
+from plutil import rand, vectors
 from plutil.vectors import (
     are_orthogonal,
     are_parallel,
@@ -39,7 +39,7 @@ def test_vec_constructs_a_symbolic_vector_from_components() -> None:
 
 
 @pytest.mark.parametrize(
-    "constructor", [list, tuple, lambda components: sp.Tuple(*components)]
+    "constructor", [list, tuple, iter, lambda components: sp.Tuple(*components)]
 )
 def test_vec_normalizes_vector_inputs(constructor) -> None:
     x = sp.Symbol("x", real=True)
@@ -68,12 +68,14 @@ def test_vec_accepts_serialized_symbolic_components() -> None:
     x = sp.Symbol("x")
     serialized = pl.sympy_to_json(x + 1)
 
+    assert vec(serialized) == (x + 1,)
     assert vec(serialized, 2) == (x + 1, 2)
     assert vec(serialized, n=3) == (x + 1, x + 1, x + 1)
-    assert vec([serialized, 2]) == (x + 1, 2)
+    assert vec(value for value in (serialized, 2)) == (x + 1, 2)
+    assert vec(iter((serialized, 2)), n=1) == (x + 1,)
 
 
-@pytest.mark.parametrize("vector", [[], (), sp.Tuple()])
+@pytest.mark.parametrize("vector", [[], (), sp.Tuple(), iter(())])
 def test_vec_rejects_empty_vectors(vector) -> None:
     with pytest.raises(ValueError, match="vec requires at least one component"):
         vec(vector)
@@ -91,10 +93,25 @@ def test_vec_rejects_vector_inputs_with_additional_components(components) -> Non
         vec(*components)
 
 
-@pytest.mark.parametrize("vector", [[1, 2], (1, 2), sp.Tuple(1, 2)])
-def test_vec_rejects_repeating_vector_inputs(vector) -> None:
-    with pytest.raises(TypeError, match="a vector input must be the only argument"):
-        vec(vector, n=3)
+@pytest.mark.parametrize(
+    "constructor", [list, tuple, iter, lambda components: sp.Tuple(*components)]
+)
+def test_vec_takes_the_first_n_iterable_components(constructor) -> None:
+    assert vec(constructor((1, 2, 3)), n=2) == (1, 2)
+
+
+def test_vec_draws_exactly_n_components_from_a_random_factory() -> None:
+    outcomes = iter((2, 3, 5, 7))
+    generate = rand.factory(next, outcomes)
+
+    assert vec(generate, n=3) == (2, 3, 5)
+    assert generate() == 7
+
+
+@pytest.mark.parametrize("values", [(), (1,)])
+def test_vec_rejects_iterables_with_fewer_than_n_components(values) -> None:
+    with pytest.raises(ValueError, match="vec requires at least 2 components"):
+        vec(iter(values), n=2)
 
 
 @pytest.mark.parametrize("n", [1, 2, 5])
@@ -261,6 +278,46 @@ def test_dot_product_rejects_invalid_dimensions(left, right) -> None:
         match="dot product requires nonempty vectors of equal dimension",
     ):
         dot(left, right)
+
+
+def test_projection_decomposes_a_vector_along_a_nonunit_direction() -> None:
+    v = (3, 4)
+    onto = (2, 2)
+
+    projected = vectors.project(v, onto)
+    remainder = vectors.reject(v, onto)
+    assert projected == (sp.Rational(7, 2), sp.Rational(7, 2))
+    assert vectors.project(v, (-2, -2)) == projected
+    assert dot(remainder, onto) == 0
+    assert vectors.add(projected, remainder) == v
+    assert vectors.along(v, onto) == 7 * sp.sqrt(2) / 2
+    assert vectors.along(v, (-2, -2)) == -7 * sp.sqrt(2) / 2
+
+
+def test_projection_accepts_serialized_components_and_sympy_tuples() -> None:
+    x = sp.Symbol("x")
+    v = [pl.sympy_to_json(x), 2, 3]
+    onto = sp.Tuple(2, 0, 0)
+
+    assert vectors.project(v, onto) == (x, 0, 0)
+    assert vectors.reject(v, onto) == (0, 2, 3)
+    assert vectors.along(v, onto) == x
+    assert vectors.project((0, 0, 0), onto) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("operation", [vectors.project, vectors.along, vectors.reject])
+def test_projection_requires_matching_dimensions_and_a_nonzero_self_dot(
+    operation,
+) -> None:
+    with pytest.raises(ValueError, match="nonempty vectors of equal dimension"):
+        operation((), ())
+    with pytest.raises(ValueError, match="nonempty vectors of equal dimension"):
+        operation((1,), (1, 2))
+
+    x = sp.Symbol("x")
+    for onto in [(0, 0), (sp.sin(x) ** 2 + sp.cos(x) ** 2 - 1, 0), (1, sp.I)]:
+        with pytest.raises(ValueError, match="nonzero dot product"):
+            operation((1, 2), onto)
 
 
 def test_norm_defaults_to_the_euclidean_norm() -> None:

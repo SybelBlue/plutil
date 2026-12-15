@@ -14,19 +14,21 @@ list produced when a native vector is passed through {py:func}`plutil.fmt.json`.
 
 ## Vector constructors
 
-`vec` supports three forms: `vec(vector)` normalizes a native sequence or
-SymPy tuple, `vec(first, *components)` builds a vector from individual
-components, and `vec(value, n=...)` repeats one scalar across `n` dimensions.
-Components accept the same parsed or serialized symbolic inputs as the other
-vector helpers.
+Use `vec(iterable)` to build a vector from a finite iterable, such as a list,
+SymPy tuple, or generator. With `n` supplied, `vec(iterable, n=n)` consumes
+only the first `n` components, so it also works with a `rand.factory`.
+`vec(first, *components)` accepts individual components, and `vec(value, n=n)`
+repeats a scalar across `n` dimensions. Components can be parsed expressions
+or serialized PrairieLearn symbolic inputs.
 
 ```python
-from plutil import vectors
+from plutil import rand, vectors
 from sympy.abc import k, x
 
 vectors.vec(1, x, 3)  # -> (1, x, 3)
 vectors.vec(k, n=4)  # -> (k, k, k, k)
 vectors.vec([1, x, 3])  # -> (1, x, 3)
+vectors.vec(rand.factory(rand.int, -5, 5), n=3)  # Three independent random draws
 ```
 
 `zero(n)` and `one(n)` return the all-zero and all-ones vectors in `n`
@@ -47,10 +49,9 @@ vectors.basis(2, n=3)  # -> (0, 0, 1)
 Dimensions must be positive, and basis indices must satisfy `0 <= i < n`;
 invalid values raise `ValueError`. Dimensions and basis indices must be
 Python integers; booleans and non-integer types raise `TypeError`.
-`vec` requires at least one argument. A vector input must be nonempty and
-supplied as the sole argument; an empty vector raises `ValueError`, and
-combining it with other arguments raises `TypeError`. Supplying `n` requires
-exactly one scalar component.
+`vec` requires at least one positional argument. An iterable or the `n`
+keyword requires exactly one positional argument. An empty iterable or an
+iterable that runs out before supplying `n` components raises `ValueError`.
 
 ## Componentwise operations
 
@@ -128,6 +129,25 @@ vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
 vectors.perp((0, 0))  # -> (0, 0)
 vectors.is_perp((3, 4), (-4, 3))  # -> True
 ```
+
+## Vector projections
+
+{py:func}`~plutil.vectors.project` returns the component of `v` parallel to
+`onto`. {py:func}`~plutil.vectors.reject` returns the perpendicular remainder.
+{py:func}`~plutil.vectors.along` returns the signed scalar projection of `v`
+along `onto` for real vectors.
+
+```python
+from plutil import vectors
+
+vectors.project((4, 2), onto=(1, 1))  # -> (3, 3)
+vectors.reject((4, 2), onto=(1, 1))  # -> (1, -1)
+vectors.along((4, 2), onto=(-1, -1))  # -> -3*sqrt(2)
+```
+
+The helpers use the same dot product as {py:func}`~plutil.vectors.dot`.
+Both vectors must be nonempty and have equal dimensions. A direction with
+`dot(onto, onto) == 0` raises `ValueError`.
 
 ## Unit vectors
 
