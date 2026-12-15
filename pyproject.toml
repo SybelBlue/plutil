@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "plutil"
-version = "0.2.0"
+version = "0.3.0"
 requires-python = ">=3.13"
 dependencies = ["prairielearn", "numpy==2.4.6"]
 
@@ -68,5 +68,10 @@ sources = [
 
 [tool.pytest.ini_options]
 testpaths = ["src/plutil"]
-addopts = ["--doctest-modules"]
+addopts = [
+    "--doctest-modules",
+    # The legacy shims have no examples and warn on import.
+    "--ignore=src/plutil/diffeq.py",
+    "--ignore=src/plutil/partial_credit.py",
+]
 norecursedirs = ["src/plutil/_vendor"]

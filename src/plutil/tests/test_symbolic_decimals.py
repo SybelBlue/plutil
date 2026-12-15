@@ -4,7 +4,7 @@ import pytest
 import sympy as sp
 from sympy.abc import x
 
-from plutil import SympyQuestion, parse_symbolic_decimals
+from plutil import SympyQuestion, symbolic_decimals
 from plutil.symbolic_decimals import DECIMAL_FORMAT_ERROR
 from plutil.tests.helpers import question_data
 
@@ -18,7 +18,7 @@ def parse(raw: str, *, max_mantissa_digits: int = 3) -> pl.QuestionData:
             "answer": "Your answer contains the floating-point number 0.5. "
         },
     )
-    parse_symbolic_decimals(
+    symbolic_decimals.parse(
         SympyQuestion(data, "answer", variables=x),
         max_mantissa_digits=max_mantissa_digits,
     )
@@ -94,7 +94,7 @@ def test_mantissa_digit_limit_must_be_nonnegative_integer(limit: object) -> None
     data = question_data(raw_submitted_answers={"answer": "0.1"})
 
     with pytest.raises((TypeError, ValueError)):
-        parse_symbolic_decimals(
+        symbolic_decimals.parse(
             SympyQuestion(data, "answer", variables=x),
             max_mantissa_digits=limit,  # type: ignore[arg-type]
         )
@@ -108,7 +108,7 @@ def test_fractions_and_integers_are_left_to_prairielearn() -> None:
         format_errors={},
     )
 
-    converted = parse_symbolic_decimals(SympyQuestion(data, "answer", variables=x))
+    converted = symbolic_decimals.parse(SympyQuestion(data, "answer", variables=x))
 
     assert converted is False
     assert data["submitted_answers"]["answer"] is value
@@ -129,7 +129,7 @@ def test_existing_unrelated_format_error_is_preserved() -> None:
         format_errors={"answer": "Another validation error."},
     )
 
-    converted = parse_symbolic_decimals(SympyQuestion(data, "answer", variables=x))
+    converted = symbolic_decimals.parse(SympyQuestion(data, "answer", variables=x))
 
     assert converted is False
     assert data["format_errors"]["answer"] == "Another validation error."
@@ -142,7 +142,7 @@ def test_long_decimal_keeps_existing_parser_error_visible() -> None:
         format_errors={"answer": "Your answer has a syntax error."},
     )
 
-    converted = parse_symbolic_decimals(SympyQuestion(data, "answer", variables=x))
+    converted = symbolic_decimals.parse(SympyQuestion(data, "answer", variables=x))
 
     assert converted is False
     assert data["format_errors"]["answer"] == (
@@ -162,7 +162,7 @@ def test_formula_editor_text_and_latex_display_are_handled_separately() -> None:
         },
     )
 
-    converted = parse_symbolic_decimals(
+    converted = symbolic_decimals.parse(
         SympyQuestion(data, "answer", variables=x), formula_editor=True
     )
 
@@ -199,7 +199,7 @@ def test_converted_json_can_be_graded_by_prairielearn() -> None:
             "answer": "Your answer contains the floating-point number 0.333. "
         },
     )
-    assert parse_symbolic_decimals(SympyQuestion(data, "answer", variables=x))
+    assert symbolic_decimals.parse(SympyQuestion(data, "answer", variables=x))
 
     def grade_answer(value: psu.SympyJson) -> tuple[bool, None]:
         submitted = psu.json_to_sympy(value)

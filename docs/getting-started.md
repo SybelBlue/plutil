@@ -6,6 +6,10 @@ The `release` branch of the [plutil repository](https://github.com/SybelBlue/plu
 contains only the package: the contents of `src/plutil` sit at its root. Place
 it at `serverFilesCourse/plutil` in your course so every question can import it.
 
+To pin a version, use the matching `course-vMAJOR.MINOR.PATCH` tag instead of
+the rolling branch. For example, use `course-v0.3.0` for the 0.3.0 course
+snapshot. See {doc}`releasing` for how source and course tags are paired.
+
 ## Importing
 
 Import the most specific public module for each helper and qualify calls with

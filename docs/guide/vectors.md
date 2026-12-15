@@ -151,7 +151,7 @@ wrong dimension raise `ValueError`.
 
 ## Affine parametric lines
 
-`are_equivalent_parametric_lines(left, right, *, parameter)` checks
+`same_parametric_line(left, right, *, parameter)` checks
 whether two component-wise parametrizations describe the same line. Both must
 have the same nonzero dimension, be affine in the supplied variable, and have
 nonzero parallel direction vectors. Scaling, reversing, or shifting the
@@ -173,7 +173,7 @@ t = sp.Symbol("t")  # No real=True assumption is required.
 target = (1 - 3 * t, -1 + 9 * t, 2 + 4 * t)
 shifted_and_scaled = (-5 - 6 * t, 17 + 18 * t, 10 + 8 * t)
 
-vectors.are_equivalent_parametric_lines(
+vectors.same_parametric_line(
     shifted_and_scaled,
     target,
     parameter=t,

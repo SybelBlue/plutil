@@ -98,7 +98,7 @@ shift(x**2)  # -> x**2 + 2
 scale(x**2 + 1)  # -> 3*x**2 + 3
 ```
 
-## `rearrange_eqn(equation, *, isolate=variable, [lhs_var]=...) -> Expr`
+## `rearrange(equation, *, isolate=variable, [lhs_var]=...) -> Expr`
 
 Solve an equation for one variable.
 A single keyword argument defines an equation and infers the sole variable on its right-hand side.
@@ -109,11 +109,30 @@ from plutil import functions
 from sympy import Eq, Symbol
 from sympy.abc import s, t
 
-functions.rearrange_eqn(x=t + 1)  # -> x - 1
-functions.rearrange_eqn(x=s + t, isolate=t)  # -> x - s
-functions.rearrange_eqn(Eq(Symbol("x"), t - 3), isolate=t)  # -> x + 3
+functions.rearrange(x=t + 1)  # -> x - 1
+functions.rearrange(x=s + t, isolate=t)  # -> x - s
+functions.rearrange(Eq(Symbol("x"), t - 3), isolate=t)  # -> x + 3
 ```
 
 Linear equations use SymPy's dedicated linear solver.
 Other equations fall back to the general solver.
 The function raises `ValueError` rather than choosing a branch when an equation has zero or multiple solutions.
+
+## `names(value) -> frozenset[str]`
+
+Return the unique names of functions applied in an expression. The inspection
+is structural, so nested and undefined functions are included while powers
+such as `sqrt(x)` are not treated as function applications.
+
+```python
+import sympy
+from sympy.abc import x
+
+from plutil import functions
+
+functions.names(sympy.sin(sympy.exp(x)))  # -> frozenset({"sin", "exp"})
+functions.names(1)  # -> frozenset()
+```
+
+This is useful for exact function-vocabulary checks in grading. See
+{doc}`obfuscations` for a trigonometric rewrite example.

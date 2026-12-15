@@ -1,11 +1,11 @@
 # Scoring and partial credit
 
-Full API reference: {py:mod}`plutil.lenses`, {py:mod}`plutil.partial_credit`,
+Full API reference: {py:mod}`plutil.lenses`, {py:mod}`plutil.credit`,
 {py:mod}`plutil.sets`.
 
 ## Set domain validation
 
-`sets.reject_set_outside_domain(lens, domain, *, nested_set_checking=..., message=...)`
+`sets.reject_outside_domain(lens, domain, *, nested_set_checking=..., message=...)`
 adds a format error when a submitted finite set or interval is not provably
 inside the authored {py:class}`plutil.rand.sp.Domain`. Finite-set membership,
 interval containment, and indeterminate symbolic checks are handled
@@ -30,7 +30,7 @@ from plutil import SympyQuestion, sets
 
 
 def parse(data):
-    sets.reject_set_outside_domain(
+    sets.reject_outside_domain(
         SympyQuestion(data, "critical-points", variables="x"),
         sp.Interval(-2, 2),
         message="Every critical point must be in {domain}.",
@@ -59,7 +59,7 @@ lens.set_rich_score(
 )
 ```
 
-## `set_group_rich_score(lenses, score, *, feedback=None, preserve_higher=False) -> bool`
+## `credit.set_group_score(lenses, score, *, feedback=None, preserve_higher=False) -> bool`
 
 Assign one score and optional feedback to every component of a multi-element
 mathematical answer. Pass already-constructed lenses so each component can use
@@ -72,7 +72,7 @@ updated. An empty group returns `False`. Repeated lenses that refer to the same
 answer name in the same question data are scored only once.
 
 ```python
-from plutil import SympyQuestion, lenses
+from plutil import SympyQuestion, credit
 
 
 def grade(data):
@@ -81,7 +81,7 @@ def grade(data):
         SympyQuestion(data, "component-y", variables="x"),
         SympyQuestion(data, "component-z", variables="x"),
     ]
-    lenses.set_group_rich_score(
+    credit.set_group_score(
         vector,
         0.75,
         feedback="Your components are mutually consistent.",
@@ -172,7 +172,7 @@ unknown tag raises `KeyError`, and a tag PrairieLearn did not display raises
 adds `correct_choices`, `correct_answer` (a list of keys), `submitted_choices`,
 and `submitted_tags()`.
 
-## `award_partial_credit(lens, *rules, ...) -> bool`
+## `credit.award(lens, *rules, ...) -> bool`
 
 Grade a symbolic answer using a `SympyQuestion` lens and an ordered list of rules.
 Fully correct answers receive a score of `1.0`; otherwise, the first matching
@@ -199,13 +199,13 @@ answer or rule matched.
 
 ```python
 import plutil
-from plutil import SympyQuestion, award_partial_credit, calculus, rule
+from plutil import SympyQuestion, calculus, credit
 
 
 def grade(data):
-    award_partial_credit(
+    credit.award(
         SympyQuestion(data, "f", variables="x"),
-        rule(
+        credit.rule(
             0.8,
             satisfies=lambda correct, submitted: plutil.eq(
                 calculus.derivative(correct, d="x"),
@@ -228,9 +228,9 @@ remain intact. Follow-through feedback is therefore installed only when the
 custom score wins:
 
 ```python
-award_partial_credit(
+credit.award(
     SympyQuestion(data, "expression", variables="x"),
-    rule(0.7, submitted_is=follow_through_answer),
+    credit.rule(0.7, submitted_is=follow_through_answer),
     feedback="Correctly follows from your earlier result.",
     preserve_higher=True,
 )
@@ -242,7 +242,7 @@ controls the eventual write and, unlike the lens-local flag, compares against
 native scores that predate the lens. The defaults are unchanged for backwards
 compatibility.
 
-## `award_interval_clusivity_credit(lens, *, partial_score=0.5, feedback=<stock message>, preserve_higher=True) -> bool`
+## `credit.award_interval_clusivity(lens, *, partial_score=0.5, feedback=<stock message>, preserve_higher=True) -> bool`
 
 Award partial credit when the submitted and correct answers are intervals with
 equivalent boundary values but different **clusivity**—whether each endpoint is
@@ -252,7 +252,7 @@ and exact matches are left unchanged.
 ```python
 import sympy as sp
 
-from plutil import SympyQuestion, partial_credit
+from plutil import SympyQuestion, credit
 
 x = sp.Symbol("x", real=True)
 
@@ -265,7 +265,7 @@ def generate(data):
 def grade(data):
     domain = SympyQuestion(data, "domain", variables=x)
     # A submitted interval of [-|x|, |x|] gains partial credit under this scheme.
-    partial_credit.award_interval_clusivity_credit(domain)
+    credit.award_interval_clusivity(domain)
 ```
 
 Here the correct interval is $(-|x|, |x|)$, while the closed submission
@@ -277,9 +277,9 @@ which finite endpoints are included. Pass a custom `partial_score` or
 By default, an equal or higher native or previously assigned score is preserved;
 set `preserve_higher=False` to replace it.
 
-## `partial_credit.rule(score, *, ...) -> PartialCreditRule`
+## `credit.rule(score, *, ...) -> PartialCreditRule`
 
-Create a rule for `award_partial_credit`. Pass one condition:
+Create a rule for `credit.award`. Pass one condition:
 
 | Kwarg              | Meaning                                                             |
 | ------------------ | ------------------------------------------------------------------- |
@@ -300,13 +300,13 @@ multiple functions and tries each one as a separate rule.
 ```python
 from sympy import Symbol
 
-from plutil import SympyQuestion, award_partial_credit, rule
+from plutil import SympyQuestion, credit
 
 x = Symbol("x")
 
-award_partial_credit(
+credit.award(
     SympyQuestion(data, "f", variables=x),
-    rule(
+    credit.rule(
         0.75,
         change_correct=lambda correct: correct.diff(x),
         change_submitted=lambda submitted: submitted.diff(x),

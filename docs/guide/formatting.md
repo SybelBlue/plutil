@@ -282,7 +282,7 @@ from booleans that `fmt.mustache` converted.
 
 ## Exact decimal symbolic input
 
-`symbolic_decimals.parse_symbolic_decimals` is an opt-in helper for
+`symbolic_decimals.parse` is an opt-in helper for
 `pl-symbolic-input`. Call it from the question's `parse(data)` function after
 the element has parsed the submission. It reads `raw_submitted_answers`, checks
 every decimal token before SymPy can simplify it, and stores PrairieLearn
@@ -299,7 +299,7 @@ from plutil import SympyQuestion, symbolic_decimals
 
 def parse(data):
     lens = SympyQuestion(data, "expression", variables="x")
-    symbolic_decimals.parse_symbolic_decimals(lens)
+    symbolic_decimals.parse(lens)
 ```
 
 `max_mantissa_digits` defaults to `3` and counts **digits after the decimal

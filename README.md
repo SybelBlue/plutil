@@ -34,7 +34,7 @@ helpers through their module, such as `fmt.latex(expr)`. Import classes, types,
 | Guide | Modules | What it covers |
 | --- | --- | --- |
 | [Symbolic types & data](https://plutil-readthedocs.readthedocs.io/en/latest/guide/common.html) | `plutil` | Expression types, `eq`, `is_trivial`, `getrec`/`setrec` |
-| [Scoring & partial credit](https://plutil-readthedocs.readthedocs.io/en/latest/guide/grading.html) | `plutil.lenses`, `plutil.partial_credit`, `plutil.sets` | Rich scores, choice credit, rule-based partial credit |
+| [Scoring & partial credit](https://plutil-readthedocs.readthedocs.io/en/latest/guide/grading.html) | `plutil.lenses`, `plutil.credit`, `plutil.sets` | Rich scores, choice credit, rule-based partial credit |
 | [Choices](https://plutil-readthedocs.readthedocs.io/en/latest/guide/choices.html) | `plutil.choices` | `pl-multiple-choice` / `pl-checkbox` option builders |
 | [Formatting](https://plutil-readthedocs.readthedocs.io/en/latest/guide/formatting.html) | `plutil.fmt`, `plutil.defmt`, `plutil.symbolic_decimals` | Deterministic number formatting and parsing, exact decimal input |
 | [Functions](https://plutil-readthedocs.readthedocs.io/en/latest/guide/functions.html) | `plutil.functions` | Domains, evaluation, translate/scale, rearranging equations |

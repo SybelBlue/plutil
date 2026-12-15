@@ -15,10 +15,9 @@ from plutil import (
     evalf_at,
     evalf_at_,
     finite_at,
-    rearrange_eqn,
 )
 from plutil.common import eq
-from plutil.functions import translate_through_
+from plutil.functions import rearrange, translate_through_
 
 
 def test_domain_allows_complex_values_of_roots() -> None:
@@ -60,37 +59,37 @@ def test_domain_rejects_non_expression_input() -> None:
 
 
 def test_rearrange_eqn_solves_for_requested_linear_variable():
-    assert eq(rearrange_eqn(sympy.Eq(x, t - 3), isolate=t), x + 3)
+    assert eq(rearrange(sympy.Eq(x, t - 3), isolate=t), x + 3)
 
 
 def test_rearrange_eqn_infers_variable_from_keyword():
-    assert eq(rearrange_eqn(x=t + 1), x - 1)
+    assert eq(rearrange(x=t + 1), x - 1)
 
 
 def test_rearrange_eqn_infers_keyword_variable_when_rhs_is_constant():
-    assert eq(rearrange_eqn(x=3), 3)
+    assert eq(rearrange(x=3), 3)
 
 
 def test_rearrange_eqn_inferred_keyword_eqn_still_needs_isolate():
     with pytest.raises(TypeError, match="`isolate` is required"):
-        rearrange_eqn(x=t + s)
+        rearrange(x=t + s)
 
 
 def test_rearrange_eqn_inferred_keyword_eqn_can_handle_multiple_vars():
-    assert eq(rearrange_eqn(x=t + s, isolate=t), x - s)
+    assert eq(rearrange(x=t + s, isolate=t), x - s)
 
 
 def test_rearrange_eqn_keyword_allows_explicit_isolation_variable():
-    assert eq(rearrange_eqn(x=t + 1, isolate=t), x - 1)
+    assert eq(rearrange(x=t + 1, isolate=t), x - 1)
 
 
 def test_rearrange_eqn_falls_back_for_unique_nonlinear_solution():
-    assert eq(rearrange_eqn(sympy.Eq(t**2, 0), isolate=t), 0)
+    assert eq(rearrange(sympy.Eq(t**2, 0), isolate=t), 0)
 
 
 def test_rearrange_eqn_rejects_multiple_solutions():
     with pytest.raises(ValueError, match="Expected exactly one solution"):
-        rearrange_eqn(sympy.Eq(t**2, 4), isolate=t)
+        rearrange(sympy.Eq(t**2, 4), isolate=t)
 
 
 @pytest.mark.parametrize(
@@ -104,7 +103,7 @@ def test_rearrange_eqn_rejects_evaluated_boolean_equations(
     equation: sympy.Basic, solution_count: str
 ):
     with pytest.raises(ValueError, match=f"got {solution_count}"):
-        rearrange_eqn(equation, isolate=t)
+        rearrange(equation, isolate=t)
 
 
 def test_rearrange_eqn_wraps_unsupported_solver_error(
@@ -116,22 +115,22 @@ def test_rearrange_eqn_wraps_unsupported_solver_error(
     monkeypatch.setattr(sympy, "solve", unsupported_solver)
 
     with pytest.raises(ValueError, match="SymPy could not solve the equation"):
-        rearrange_eqn(sympy.Eq(t**2, 4), isolate=t)
+        rearrange(sympy.Eq(t**2, 4), isolate=t)
 
 
 def test_rearrange_eqn_requires_isolate_for_positional_equation():
     with pytest.raises(TypeError, match="`isolate` is required"):
-        rearrange_eqn(sympy.Eq(x, t - 3))
+        rearrange(sympy.Eq(x, t - 3))
 
 
 def test_rearrange_eqn_rejects_multiple_keyword_equations():
     with pytest.raises(TypeError, match="exactly one equation"):
-        rearrange_eqn(x=t + 1, y=t - 1)
+        rearrange(x=t + 1, y=t - 1)
 
 
 def test_rearrange_eqn_requires_an_equation():
     with pytest.raises(TypeError, match="must be a SymPy Eq"):
-        rearrange_eqn(t - 1, isolate=t)
+        rearrange(t - 1, isolate=t)
 
 
 def test_eval_at_substitutes_values_and_leaves_unbound_symbols():

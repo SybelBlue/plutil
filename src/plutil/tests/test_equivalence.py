@@ -22,21 +22,21 @@ def test_equivalent_compares_constant_expressions(
     right: sympy.Expr,
     expected: bool,
 ) -> None:
-    assert equivalence.equivalent(left, right, n=0) is expected
+    assert equivalence.check_numeric(left, right, n=0) is expected
 
 
 def test_equivalent_requires_positive_sample_count_for_variables() -> None:
     x = sympy.Symbol("x")
 
     with pytest.raises(ValueError, match="n must be positive"):
-        equivalence.equivalent(x, x, n=0, x=sympy.Reals)
+        equivalence.check_numeric(x, x, n=0, x=sympy.Reals)
 
 
 def test_equivalent_reports_every_missing_variable_domain() -> None:
     x, y = sympy.symbols("x y")
 
     with pytest.raises(ValueError, match=r"Unbound names.*(?:x, y|y, x)"):
-        equivalence.equivalent(x + y, x - y)
+        equivalence.check_numeric(x + y, x - y)
 
 
 def test_equivalent_matches_domains_to_sorted_symbol_names(
@@ -53,7 +53,7 @@ def test_equivalent_matches_domains_to_sorted_symbol_names(
 
     monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
 
-    assert equivalence.equivalent(
+    assert equivalence.check_numeric(
         x + y,
         y + x,
         n=3,
@@ -75,7 +75,7 @@ def test_equivalent_screens_before_checking_remaining_samples(
 
     monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
 
-    assert equivalence.equivalent(x, x, n=300, x=sympy.Reals)
+    assert equivalence.check_numeric(x, x, n=300, x=sympy.Reals)
     assert sizes == [equivalence._SCREENING_SIZE, 300 - equivalence._SCREENING_SIZE]
 
 
@@ -91,7 +91,7 @@ def test_equivalent_stops_after_failed_screen(
 
     monkeypatch.setattr(equivalence.rand.sp, "in_domain", fake_in_domain)
 
-    assert not equivalence.equivalent(x, x + 1, n=300, x=sympy.Reals)
+    assert not equivalence.check_numeric(x, x + 1, n=300, x=sympy.Reals)
     assert sizes == [equivalence._SCREENING_SIZE]
 
 
@@ -128,12 +128,12 @@ def test_equal_or_equivalent_returns_completed_symbolic_result_without_fallback(
     )
     monkeypatch.setattr(
         equivalence,
-        "equivalent",
+        "check_numeric",
         lambda *args, **kwargs: fallback_calls.append((args, kwargs)),
     )
 
     assert (
-        equivalence.equal_or_equivalent(
+        equivalence.check_with_numeric_fallback(
             sympy.Integer(1),
             sympy.Integer(2),
             symbolic_cutoff_secs=0.25,
@@ -164,9 +164,9 @@ def test_equal_or_equivalent_falls_back_after_symbolic_timeout(
         "SignalTimeout",
         _swallow_symbolic_timeout(recorded_seconds),
     )
-    monkeypatch.setattr(equivalence, "equivalent", fake_equivalent)
+    monkeypatch.setattr(equivalence, "check_numeric", fake_equivalent)
 
-    assert equivalence.equal_or_equivalent(
+    assert equivalence.check_with_numeric_fallback(
         x,
         x + 1,
         symbolic_cutoff_secs=0.25,
@@ -190,7 +190,7 @@ def test_equivalent_and_equal_stops_after_failed_numerical_screen(
 ) -> None:
     recorded_seconds: list[float] = []
     symbolic_calls: list[tuple[object, object]] = []
-    monkeypatch.setattr(equivalence, "equivalent", lambda *args, **kwargs: False)
+    monkeypatch.setattr(equivalence, "check_numeric", lambda *args, **kwargs: False)
     monkeypatch.setattr(
         equivalence.timeout_utils,
         "SignalTimeout",
@@ -202,7 +202,9 @@ def test_equivalent_and_equal_stops_after_failed_numerical_screen(
         lambda a, b: symbolic_calls.append((a, b)),
     )
 
-    assert not equivalence.equivalent_and_equal(sympy.Integer(1), sympy.Integer(2))
+    assert not equivalence.check_numeric_then_symbolic(
+        sympy.Integer(1), sympy.Integer(2)
+    )
     assert recorded_seconds == []
     assert symbolic_calls == []
 
@@ -213,7 +215,7 @@ def test_equivalent_and_equal_returns_completed_symbolic_result(
     symbolic_result: bool,
 ) -> None:
     recorded_seconds: list[float] = []
-    monkeypatch.setattr(equivalence, "equivalent", lambda *args, **kwargs: True)
+    monkeypatch.setattr(equivalence, "check_numeric", lambda *args, **kwargs: True)
     monkeypatch.setattr(equivalence, "eq", lambda _a, _b: symbolic_result)
     monkeypatch.setattr(
         equivalence.timeout_utils,
@@ -222,7 +224,7 @@ def test_equivalent_and_equal_returns_completed_symbolic_result(
     )
 
     assert (
-        equivalence.equivalent_and_equal(
+        equivalence.check_numeric_then_symbolic(
             sympy.Integer(1),
             sympy.Integer(2),
             symbolic_cutoff_secs=0.75,
@@ -246,7 +248,7 @@ def test_equivalent_and_equal_returns_false_after_symbolic_timeout(
     def timed_out(_a: object, _b: object) -> bool:
         raise _SymbolicTimeout
 
-    monkeypatch.setattr(equivalence, "equivalent", fake_equivalent)
+    monkeypatch.setattr(equivalence, "check_numeric", fake_equivalent)
     monkeypatch.setattr(equivalence, "eq", timed_out)
     monkeypatch.setattr(
         equivalence.timeout_utils,
@@ -254,7 +256,7 @@ def test_equivalent_and_equal_returns_false_after_symbolic_timeout(
         _swallow_symbolic_timeout(recorded_seconds),
     )
 
-    assert not equivalence.equivalent_and_equal(
+    assert not equivalence.check_numeric_then_symbolic(
         x,
         x,
         symbolic_cutoff_secs=0.5,

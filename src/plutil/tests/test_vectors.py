@@ -6,7 +6,7 @@ import pytest
 import sympy as sp
 
 from plutil.vectors import (
-    are_equivalent_parametric_lines,
+    same_parametric_line,
     are_orthogonal,
     are_parallel,
     basis,
@@ -443,8 +443,8 @@ def test_equivalent_affine_lines_accept_two_dimensional_shift_and_reversal() -> 
     target = (1 + 2 * t, 3 - t)
     equivalent = (5 - 6 * t, 1 + 3 * t)
 
-    assert are_equivalent_parametric_lines(equivalent, target, parameter=t)
-    assert are_equivalent_parametric_lines(target, equivalent, parameter=t)
+    assert same_parametric_line(equivalent, target, parameter=t)
+    assert same_parametric_line(target, equivalent, parameter=t)
 
 
 def test_equivalent_affine_lines_accept_three_dimensional_scaling_and_shift() -> None:
@@ -452,7 +452,7 @@ def test_equivalent_affine_lines_accept_three_dimensional_scaling_and_shift() ->
     target = (1 - 3 * t, -1 + 9 * t, 2 + 4 * t)
     equivalent = (-5 - 6 * t, 17 + 18 * t, 10 + 8 * t)
 
-    assert are_equivalent_parametric_lines(equivalent, target, parameter=t)
+    assert same_parametric_line(equivalent, target, parameter=t)
 
 
 def test_equivalent_affine_lines_support_symbolic_components() -> None:
@@ -460,7 +460,7 @@ def test_equivalent_affine_lines_support_symbolic_components() -> None:
     target = (a + t, 3 - 2 * t)
     equivalent = (a + 2 - 3 * t, -1 + 6 * t)
 
-    assert are_equivalent_parametric_lines(equivalent, target, parameter=t)
+    assert same_parametric_line(equivalent, target, parameter=t)
 
 
 def test_equivalent_affine_lines_use_probabilistic_equivalence_fallback() -> None:
@@ -470,7 +470,7 @@ def test_equivalent_affine_lines_use_probabilistic_equivalence_fallback() -> Non
     equivalent = (unresolved_identity * t, t)
 
     assert not sp.simplify(unresolved_identity - a).is_zero
-    assert are_equivalent_parametric_lines(equivalent, target, parameter=t)
+    assert same_parametric_line(equivalent, target, parameter=t)
 
 
 @pytest.mark.parametrize(
@@ -491,13 +491,13 @@ def test_equivalent_affine_lines_use_probabilistic_equivalence_fallback() -> Non
 def test_equivalent_affine_lines_reject_invalid_or_different_lines(left, right) -> None:
     t = sp.Symbol("t")
 
-    assert not are_equivalent_parametric_lines(left, right, parameter=t)
+    assert not same_parametric_line(left, right, parameter=t)
 
 
 def test_equivalent_affine_lines_accepts_a_parameter_name() -> None:
     t = sp.Symbol("t")
 
-    assert are_equivalent_parametric_lines(
+    assert same_parametric_line(
         (t, 2 * t),
         (1 + t, 2 + 2 * t),
         parameter="t",

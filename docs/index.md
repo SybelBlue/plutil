@@ -31,6 +31,7 @@ For every public name, see the {doc}`api`.
 :caption: Getting started
 
 getting-started
+migration-0.3
 ```
 
 ```{toctree}
@@ -56,4 +57,5 @@ guide/fabc
 :caption: Reference
 
 api
+releasing
 ```

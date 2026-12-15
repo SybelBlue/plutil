@@ -12,10 +12,7 @@ from sympy.logic.boolalg import Boolean
 from plutil import (
     ImplicitWitnesses,
     SympyQuestion,
-    check_implicit_equivalence,
     equivalence,
-    validate_implicit_expression_input,
-    validate_implicit_polynomial_input,
 )
 from plutil.tests.helpers import question_data
 
@@ -57,10 +54,8 @@ def test_guarded_parabola_family(
     original = copy.deepcopy(data)
     lens = SympyQuestion(data, "answer", variables=(x, y, c))
 
-    assert validate_implicit_expression_input(
-        lens, condition=sp.Ne(x, 0), timeout_seconds=5
-    )
-    result = check_implicit_equivalence(
+    assert equivalence.validate_implicit(lens, condition=sp.Ne(x, 0), timeout_seconds=5)
+    result = equivalence.check_implicit(
         reference, lens, variables=(x, y, c), condition=sp.Ne(x, 0), timeout_seconds=5
     )
 
@@ -102,9 +97,9 @@ def test_exact_constant_arithmetic_in_parsed_residuals(
     original = copy.deepcopy(data)
     lens = SympyQuestion(data, "answer", variables=variables)
 
-    assert validate_implicit_expression_input(lens)
-    assert validate_implicit_polynomial_input(lens)
-    result = check_implicit_equivalence(reference, lens, variables=variables)
+    assert equivalence.validate_implicit(lens)
+    assert equivalence.validate_implicit_polynomial(lens)
+    result = equivalence.check_implicit(reference, lens, variables=variables)
     assert result.accepted and result.exact
     assert result.method == "canonical"
     assert data == original
@@ -126,17 +121,17 @@ def test_oversized_radicals_are_rejected_before_root_extraction(
     monkeypatch.setattr(equivalence.sp, "integer_nthroot", unexpected_root)
     message = "constant radical base numerators and denominators must fit in 128 bits"
     if entry == "validate":
-        assert not validate_implicit_expression_input(
+        assert not equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=x)
         )
         assert message in data["format_errors"]["answer"]
         assert data["submitted_answers"]["answer"] is None
     elif entry == "compare":
         with pytest.raises(ValueError, match=message):
-            check_implicit_equivalence(x, radical + "-x", variables=x)
+            equivalence.check_implicit(x, radical + "-x", variables=x)
     else:
         with pytest.raises(ValueError, match=message):
-            check_implicit_equivalence(
+            equivalence.check_implicit(
                 x, x, variables=x, witnesses=ImplicitWitnesses(neq={x: radical})
             )
 
@@ -161,7 +156,7 @@ def test_shared_divisors_have_only_original_polynomial_generators() -> None:
 
 @pytest.mark.parametrize(
     "validator",
-    [validate_implicit_polynomial_input, validate_implicit_expression_input],
+    [equivalence.validate_implicit_polynomial, equivalence.validate_implicit],
 )
 @pytest.mark.parametrize(
     "answer",
@@ -188,10 +183,10 @@ def test_strict_polynomial_validation_preserves_original_poles(
     data = question_data(submitted_answers={"answer": submitted})
     lens = SympyQuestion(data, "answer", variables=(x, y))
 
-    result = check_implicit_equivalence(x - y, lens, variables=(x, y))
+    result = equivalence.check_implicit(x - y, lens, variables=(x, y))
     assert not result.accepted
     assert result.reason == "cad-domain-invalid"
-    assert not validate_implicit_polynomial_input(lens)
+    assert not equivalence.validate_implicit_polynomial(lens)
     assert data["submitted_answers"]["answer"] is None
 
 
@@ -204,7 +199,7 @@ def test_equivalent_rational_witness_coordinates_count_as_one_point(
         "_slice_evidence",
         lambda *args, **kwargs: equivalence._SliceEvidence(None, ()),
     )
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         y,
         y * (x + 1),
         variables=(x, y),
@@ -265,13 +260,13 @@ def test_general_rational_divisors(
     )
     original = copy.deepcopy(data)
     lens = SympyQuestion(data, "answer", variables=(x, y))
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference, lens, variables=(x, y), **region(x, y), seed=0
     )
     assert data == original
     assert result.accepted is accepted
     assert result.exact is accepted
-    assert validate_implicit_expression_input(lens, **region(x, y)) is accepted
+    assert equivalence.validate_implicit(lens, **region(x, y)) is accepted
     if accepted:
         assert data == original
     else:
@@ -291,10 +286,10 @@ def test_three_variable_example_uses_polynomial_comparison(
     monkeypatch.setattr(
         equivalence, "_abstract_powered_formula", unexpected_abstraction
     )
-    assert validate_implicit_expression_input(
+    assert equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=(x, y, c)), condition=sp.Ne(x, 0)
     )
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         y + 5 - c * x**2, candidate, variables=(x, y, c), condition=sp.Ne(x, 0)
     )
     assert result.accepted and result.exact
@@ -311,7 +306,7 @@ def test_fraction_clearing_does_not_accept_wrong_zero_sets(
     if extra_component:
         candidate *= x - 1
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         reference, candidate, variables=(x, y, c), condition=sp.Ne(x, 0), seed=0
     )
 
@@ -329,12 +324,12 @@ def test_divisor_zero_anywhere_in_region_prevents_clearing(
     candidate = (y + 5) / x**2 - c
     data = question_data(submitted_answers={"answer": pl.to_json(candidate)})
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         y + 5 - c * x**2, candidate, variables=(x, y, c), condition=condition(x)
     )
     assert not result.accepted and not result.exact
     assert result.reason == "cad-domain-invalid"
-    assert not validate_implicit_expression_input(
+    assert not equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=(x, y, c)), condition=condition(x)
     )
     assert data["submitted_answers"]["answer"] is None
@@ -361,12 +356,12 @@ def test_interval_domains_control_divisor_proofs(
     data = question_data(submitted_answers={"answer": pl.to_json(candidate)})
 
     assert (
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=(x, y, c)), domains={x: domain}
         )
         is accepted
     )
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         y + 5 - c * x**2, candidate, variables=(x, y, c), domains={x: domain}
     )
     assert result.accepted is accepted
@@ -399,13 +394,13 @@ def test_original_divisors_survive_nested_reciprocals_and_cancellation(
     data = question_data(submitted_answers={"answer": pl.to_json(residual)})
     original = copy.deepcopy(data)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual, residual, variables=real_variables, condition=condition
     )
     assert result.accepted is guarded
     assert result.exact is guarded
     assert (
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=real_variables), condition=condition
         )
         is guarded
@@ -453,9 +448,9 @@ def test_original_input_limits_run_before_normalization(
 
     monkeypatch.setattr(equivalence, "_rational_polynomials", unexpected_normalization)
     with pytest.raises(ValueError, match=message):
-        check_implicit_equivalence(x, expression(x), variables=x, condition=sp.Ne(x, 0))
+        equivalence.check_implicit(x, expression(x), variables=x, condition=sp.Ne(x, 0))
     data = question_data(submitted_answers={"answer": expression(x)})
-    assert not validate_implicit_expression_input(
+    assert not equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=x), condition=sp.Ne(x, 0)
     )
 
@@ -473,7 +468,7 @@ def test_combined_fraction_degree_is_guarded_before_multiplication(
         return original_multiply(left, right)
 
     monkeypatch.setattr(sp.Poly, "__mul__", bounded_multiply)
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         residual,
         residual,
         variables=(x, y),
@@ -486,7 +481,7 @@ def test_combined_fraction_degree_is_guarded_before_multiplication(
 def test_normalization_obeys_stricter_validation_limits() -> None:
     x, y, c = sp.symbols("x y c")
     data = question_data(submitted_answers={"answer": pl.to_json((y + 5) / x**2 - c)})
-    assert not validate_implicit_expression_input(
+    assert not equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=(x, y, c)),
         condition=sp.Ne(x, 0),
         max_terms=2,
@@ -510,7 +505,7 @@ def test_combining_fractions_cannot_bypass_polynomial_limits(
         pytest.fail("oversized fractions must not reach denominator CAD")
 
     monkeypatch.setattr(equivalence, "_run_cad", unexpected_cad)
-    assert not validate_implicit_expression_input(
+    assert not equivalence.validate_implicit(
         SympyQuestion(data, "answer", variables=(x, y)),
         condition=sp.And(x > 0, y > 0),
         max_variables=2,
@@ -539,7 +534,7 @@ def test_denominator_proof_requires_exact_success(
     original = copy.deepcopy(data)
     monkeypatch.setattr(equivalence, "_run_cad", lambda *args, **kwargs: run)
 
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         y + 5 - c * x**2,
         candidate,
         variables=(x, y, c),
@@ -550,7 +545,7 @@ def test_denominator_proof_requires_exact_success(
     assert not result.accepted and not result.exact
     assert result.timed_out is run.timed_out
     assert (
-        validate_implicit_expression_input(
+        equivalence.validate_implicit(
             SympyQuestion(data, "answer", variables=(x, y, c)), condition=sp.Ne(x, 0)
         )
         is parse_accepted
@@ -579,7 +574,7 @@ def test_denominator_and_comparison_proofs_share_the_deadline(
         "_slice_evidence",
         lambda *args, **kwargs: equivalence._SliceEvidence(None, ()),
     )
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         (y + 5 - c * x**2) / x,
         (y + 5) / x**2 - 2 * c,
         variables=(x, y, c),
@@ -610,12 +605,11 @@ def test_normalization_uses_internal_proofs_and_retries_after_validation(
         pytest.fail("normalization must not recurse into the public checker")
 
     monkeypatch.setattr(qe, "decide", counted_decide)
-    monkeypatch.setattr(
-        equivalence, "check_implicit_equivalence", unexpected_public_check
-    )
     lens = SympyQuestion(data, "answer", variables=(x, y, c))
-    assert validate_implicit_expression_input(lens, condition=sp.Ne(x, 0))
-    result = check_implicit_equivalence(
+    with monkeypatch.context() as patch:
+        patch.setattr(equivalence, "check_implicit", unexpected_public_check)
+        assert equivalence.validate_implicit(lens, condition=sp.Ne(x, 0))
+    result = equivalence.check_implicit(
         y + 5 - c * x**2, lens, variables=(x, y, c), condition=sp.Ne(x, 0)
     )
     assert result.accepted and result.exact
@@ -632,7 +626,7 @@ def test_no_cad_proof_is_attempted_by_canonical_strategy(
         pytest.fail("canonical strategy must not run a denominator CAD proof")
 
     monkeypatch.setattr(equivalence, "_run_cad", unexpected_cad)
-    result = check_implicit_equivalence(
+    result = equivalence.check_implicit(
         x, 1 / x, variables=x, condition=sp.Ne(x, 0), strategy="canonical"
     )
     assert result.reason == "powered-expression-requires-cad"

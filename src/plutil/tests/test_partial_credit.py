@@ -4,14 +4,14 @@ import sympy
 from sympy.abc import x
 
 import plutil.lenses as lenses_mod
-from plutil import award_interval_clusivity_credit
 from plutil.common import eq
 from plutil.functions import eval_at
 from plutil.lenses import SympyQuestion
-from plutil.partial_credit import (
+from plutil.credit import (
     CompoundRule,
     Transform,
-    award_partial_credit,
+    award,
+    award_interval_clusivity,
     rule,
 )
 from plutil.tests.helpers import question_data
@@ -52,7 +52,7 @@ def test_award_interval_clusivity_credit_handles_endpoint_mistakes(
     )
     data = _interval_question_data(correct, submitted)
 
-    awarded = award_interval_clusivity_credit(SympyQuestion(data, "answer"))
+    awarded = award_interval_clusivity(SympyQuestion(data, "answer"))
 
     assert awarded is True
     assert data["partial_scores"]["answer"] == {
@@ -88,7 +88,7 @@ def test_award_interval_clusivity_credit_rejects_other_mistakes(
     )
     data = _interval_question_data(correct, submitted)
 
-    awarded = award_interval_clusivity_credit(SympyQuestion(data, "answer"))
+    awarded = award_interval_clusivity(SympyQuestion(data, "answer"))
 
     assert awarded is False
     assert data["partial_scores"] == {}
@@ -105,7 +105,7 @@ def test_award_interval_clusivity_credit_skips_exact_match(monkeypatch) -> None:
     interval = sympy.Interval.open(0, 1)
     data = _interval_question_data(interval, interval)
 
-    awarded = award_interval_clusivity_credit(SympyQuestion(data, "answer"))
+    awarded = award_interval_clusivity(SympyQuestion(data, "answer"))
 
     assert awarded is False
     assert data["partial_scores"] == {}
@@ -128,7 +128,7 @@ def test_award_interval_clusivity_credit_compares_symbolic_endpoints(
     lens = SympyQuestion(data, "answer", variables=variable)
     lens.correct_answer = correct
 
-    awarded = award_interval_clusivity_credit(lens)
+    awarded = award_interval_clusivity(lens)
 
     assert awarded is True
     assert lens.correct_answer == correct
@@ -151,7 +151,7 @@ def test_award_interval_clusivity_credit_accepts_custom_score_and_feedback(
         sympy.Interval.open(0, 1),
     )
 
-    awarded = award_interval_clusivity_credit(
+    awarded = award_interval_clusivity(
         SympyQuestion(data, "answer"),
         partial_score=0.7,
         feedback="Check the brackets.",
@@ -186,7 +186,7 @@ def test_award_interval_clusivity_credit_accepts_no_feedback(
         sympy.Interval.open(0, 1),
     )
 
-    awarded = award_interval_clusivity_credit(
+    awarded = award_interval_clusivity(
         SympyQuestion(data, "answer"),
         feedback=feedback,
     )
@@ -222,7 +222,7 @@ def test_award_interval_clusivity_credit_preserves_higher_score(
         lens.set_rich_score(0.8, weight=3, feedback="Keep this feedback.")
         calls.clear()
 
-    awarded = award_interval_clusivity_credit(lens)
+    awarded = award_interval_clusivity(lens)
 
     assert awarded is False
     assert data["partial_scores"]["answer"] == original
@@ -244,7 +244,7 @@ def test_award_interval_clusivity_credit_can_replace_higher_score(
         partial_score={"score": 0.8, "feedback": "Old feedback."},
     )
 
-    awarded = award_interval_clusivity_credit(
+    awarded = award_interval_clusivity(
         SympyQuestion(data, "answer"),
         partial_score=0.4,
         feedback="New feedback.",
@@ -345,7 +345,7 @@ def test_award_partial_credit_maps_correct_answer(monkeypatch) -> None:
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.65, change_correct=lambda correct: eval_at(correct, C=0)),
         feedback=feedback,
@@ -373,7 +373,7 @@ def test_award_partial_credit_ignores_rules_when_answer_is_correct(
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables="x"),
         rule(0.5, change_correct=lambda _: rule_called.append(True) or x**2 + 1),
     )
@@ -397,7 +397,7 @@ def test_award_partial_credit_accepts_json_correct_answer(monkeypatch) -> None:
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables="x"),
         rule(0.5, submitted_is=x**2 + 1),
     )
@@ -420,7 +420,7 @@ def test_award_partial_credit_can_replace_existing_partial_score(monkeypatch) ->
         partial_scores={"answer": {"score": 0.5}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.8, change_correct=lambda correct: eval_at(correct, C=0)),
     )
@@ -446,7 +446,7 @@ def test_award_partial_credit_can_preserve_existing_partial_score(monkeypatch) -
     lens.score = original_score
     calls.clear()
 
-    awarded = award_partial_credit(
+    awarded = award(
         lens,
         rule(0.4, submitted_is=x**2),
         clobber_existing_score=False,
@@ -470,7 +470,7 @@ def test_award_partial_credit_does_nothing_when_no_rule_matches(monkeypatch) -> 
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.5, submitted_is=x**2 + 1),
     )
@@ -499,7 +499,7 @@ def test_award_partial_credit_rejects_interval_with_wrong_symbolic_bound(
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(SympyQuestion(data, "answer"))
+    awarded = award(SympyQuestion(data, "answer"))
 
     assert awarded is False
     assert data["partial_scores"]["answer"]["score"] == 0.0
@@ -524,7 +524,7 @@ def test_award_partial_credit_accepts_equivalent_symbolic_interval_bound(
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(SympyQuestion(data, "answer"))
+    awarded = award(SympyQuestion(data, "answer"))
 
     assert awarded is True
     assert data["partial_scores"]["answer"]["score"] == 1.0
@@ -552,7 +552,7 @@ def test_award_partial_credit_can_match_interval_endpoints_despite_openness(
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer"),
         rule(0.5, satisfies=same_endpoints),
     )
@@ -577,7 +577,7 @@ def test_award_partial_credit_uses_additional_correct_answers_for_rules(
         partial_scores={"answer": {"score": 0.0}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.5, change_correct=lambda correct: correct + 1),
         addl_correct_ans=x**2,
@@ -608,7 +608,7 @@ def test_award_partial_credit_preserve_higher_keeps_native_score_and_feedback(
         partial_scores={"answer": native_score.copy()},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.4, change_correct=lambda correct: eval_at(correct, C=0)),
         feedback="Custom feedback",
@@ -637,7 +637,7 @@ def test_award_partial_credit_preserve_higher_replaces_lower_native_score(
         },
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.7, change_correct=lambda correct: eval_at(correct, C=0)),
         feedback="Follow-through feedback",
@@ -703,7 +703,7 @@ def test_award_partial_credit_preserve_higher_leaves_native_canonical_credit(
         partial_scores={"answer": native_score.copy()},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables="x"),
         rule(0.5, submitted_is=x**2 + 1),
         feedback="Do not use",
@@ -730,7 +730,7 @@ def test_award_partial_credit_preserve_higher_awards_additional_correct_answer(
         partial_scores={"answer": {"score": 0.0, "weight": 2}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables="x"),
         addl_correct_ans=x**2 + 1,
         feedback="Accepted alternative",
@@ -761,7 +761,7 @@ def test_award_partial_credit_default_still_replaces_a_higher_native_score(
         partial_scores={"answer": {"score": 0.9, "weight": 4}},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.4, change_correct=lambda correct: eval_at(correct, C=0)),
     )
@@ -791,7 +791,7 @@ def test_award_partial_credit_preserve_higher_no_match_leaves_state_untouched(
         partial_scores={"answer": original.copy()},
     )
 
-    awarded = award_partial_credit(
+    awarded = award(
         SympyQuestion(data, "answer", variables=("x", "C")),
         rule(0.8, submitted_is=x**2 + 2),
         feedback="Do not use",

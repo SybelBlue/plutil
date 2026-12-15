@@ -15,6 +15,7 @@ from typing import TypeIs, cast, overload
 import prairielearn as pl
 import sympy as sp
 
+from ._compat import deprecated_alias as _deprecated_alias
 from .common import (
     ExprInput,
     ExprLike,
@@ -24,7 +25,7 @@ from .common import (
     require_expr,
     var_to_symbol,
 )
-from .equivalence import equivalent
+from .equivalence import check_numeric
 
 type Vector = tuple[sp.Expr, ...]
 type VectorLike = Sequence[ExprLike] | sp.Tuple
@@ -369,7 +370,7 @@ def _broadly_equivalent(left: sp.Expr, right: sp.Expr) -> bool:
     right_for_check = require_expr(right.xreplace(replacements))
     domains = {replacement.name: sp.Reals for replacement in replacements.values()}
     try:
-        return equivalent(left_for_check, right_for_check, **domains)
+        return check_numeric(left_for_check, right_for_check, **domains)
     except (TypeError, ValueError, NotImplementedError):
         return False
 
@@ -414,7 +415,7 @@ def _affine_line_parts(
     return point, direction
 
 
-def are_equivalent_parametric_lines(
+def same_parametric_line(
     left: VectorInput,
     right: VectorInput,
     *,
@@ -424,7 +425,7 @@ def are_equivalent_parametric_lines(
 
     Each component is sympified, and affine structure is validated exactly.
     Direction and offset comparisons try exact symbolic equality first, then
-    use :func:`plutil.equivalence.equivalent` over the real domain of every free
+    use :func:`plutil.equivalence.check_numeric` over the real domain of every free
     symbol. This fallback makes the result a grading heuristic rather than a
     proof of equivalence.
 
@@ -518,3 +519,8 @@ def crosshat(left: VectorInput, right: VectorInput) -> tuple[sp.Expr, sp.Expr, s
     returns a zero vector.
     """
     return cast(tuple[sp.Expr, sp.Expr, sp.Expr], hat(cross(left, right)))
+
+
+are_equivalent_parametric_lines = _deprecated_alias(
+    __name__, "are_equivalent_parametric_lines", same_parametric_line
+)

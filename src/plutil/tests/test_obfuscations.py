@@ -4,7 +4,7 @@ import sympy
 import pytest
 from sympy.abc import x, y
 
-from plutil import function_names, obfuscations, rand
+from plutil import functions, obfuscations, rand
 
 
 def _capture_candidates(
@@ -69,7 +69,7 @@ def test_trig_candidates_are_unique_equivalent_and_rewritten_across_gas_budgets(
         rewritten_difference = sympy.trigsimp(candidate.rewritten - target)
         assert sympy.simplify(source_difference) == 0
         assert sympy.simplify(rewritten_difference) == 0
-        assert function_names(candidate.rewritten).isdisjoint(
+        assert functions.names(candidate.rewritten).isdisjoint(
             {"tan", "cot", "sec", "csc"}
         )
 
@@ -311,7 +311,7 @@ def test_trig_preserves_legacy_three_factor_family(
 
     match = next(candidate for candidate in candidates if candidate.source == baseline)
     assert match.gas == 6
-    assert function_names(match.rewritten) == {"sin", "cos"}
+    assert functions.names(match.rewritten) == {"sin", "cos"}
 
 
 def test_trig_identity_flags_control_candidate_families(
@@ -373,7 +373,7 @@ def test_trig_returns_target_when_no_candidate_is_eligible() -> None:
 
     assert result.source == target
     assert result.gas == 0
-    assert function_names(result.rewritten) == {"f", "sin", "cos"}
+    assert functions.names(result.rewritten) == {"f", "sin", "cos"}
     assert sympy.trigsimp(result.rewritten - target) == 0
 
 
@@ -529,7 +529,7 @@ def test_function_names_inspects_nested_and_undefined_functions() -> None:
     custom = sympy.Function("custom")
     expression = sympy.sin(sympy.exp(x)) + custom(sympy.cos(x)) + sympy.Abs(x)
 
-    assert function_names(expression) == {"Abs", "cos", "custom", "exp", "sin"}
-    assert function_names(sympy.sqrt(x)) == frozenset()
-    assert function_names(2) == frozenset()
-    assert function_names(None) == frozenset()
+    assert functions.names(expression) == {"Abs", "cos", "custom", "exp", "sin"}
+    assert functions.names(sympy.sqrt(x)) == frozenset()
+    assert functions.names(2) == frozenset()
+    assert functions.names(None) == frozenset()

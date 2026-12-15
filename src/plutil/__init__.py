@@ -1,6 +1,9 @@
-from typing import Final
+from importlib import import_module as _import_module
+from types import ModuleType as _ModuleType
+from typing import TYPE_CHECKING, Final
 
 from . import choices, fabc, feedback, fmt, obfuscations, rand, vectors
+from ._compat import deprecated_alias as _deprecated_alias
 from .assumptions import (
     AssumptionsTypedDict,
     check,
@@ -39,6 +42,9 @@ from .common import (
     to_expr,
     truncate_to_significant_digits,
 )
+from .credit import award as award_partial_credit
+from .credit import award_interval_clusivity as _award_interval_clusivity
+from .credit import rule
 from .equivalence import (
     ImplicitEquivalenceResult,
     ImplicitWitnesses,
@@ -68,11 +74,6 @@ from .lenses import (
     SympyQuestion,
     set_group_rich_score,
 )
-from .partial_credit import (
-    award_interval_clusivity_credit,
-    award_partial_credit,
-    rule,
-)
 from .sets import (
     grade_sympy_set,
     reject_non_sympy_set_input,
@@ -92,6 +93,22 @@ from .vectors import (
     normal,
     vec,
 )
+
+if TYPE_CHECKING:
+    from . import partial_credit as partial_credit
+else:
+
+    def __getattr__(name: str) -> _ModuleType:
+        # The old module used to be loaded and attached during package import.
+        if name == "partial_credit":
+            return _import_module(".partial_credit", __name__)
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+award_interval_clusivity_credit = _deprecated_alias(
+    __name__, "award_interval_clusivity_credit", _award_interval_clusivity
+)
+
 
 __all__: Final[tuple[str, ...]] = (
     "AssumptionsTypedDict",

@@ -2,7 +2,7 @@
 
 Full API reference: {py:mod}`plutil.equivalence`.
 
-`check_implicit_equivalence` compares equations through residuals: pass `f` for
+`check_implicit` compares equations through residuals: pass `f` for
 the equation `f = 0`. Two residuals are equivalent when they have the same real
 zero set in the requested region. Their nonzero sets therefore agree as well.
 The result reports whether the conclusion is exact, which method produced it,
@@ -14,7 +14,7 @@ import sympy as sp
 from plutil import equivalence
 
 x, y = sp.symbols("x y")
-result = equivalence.check_implicit_equivalence(
+result = equivalence.check_implicit(
     x**2 + y**2,
     x**4 + y**4,
     variables=(x, y),
@@ -56,7 +56,7 @@ these requirements over the entire region before comparing zero sets. Put the
 needed guards in `condition` or `domains`:
 
 ```python
-result = equivalence.check_implicit_equivalence(
+result = equivalence.check_implicit(
     sp.sqrt(x) + y,
     x - y**2,
     variables=(x, y),
@@ -82,7 +82,7 @@ Only then can it compare the polynomial numerators without auxiliary variables:
 
 ```python
 x, y, c = sp.symbols("x y c", real=True)
-result = equivalence.check_implicit_equivalence(
+result = equivalence.check_implicit(
     y + 5 - c * x**2,
     (y + 5) / x**2 - c,
     variables=(x, y, c),
@@ -94,7 +94,7 @@ assert result.method == "canonical"
 ```
 
 Here `c` remains a comparison variable. The same normalization is used by
-`validate_implicit_expression_input`. Original residual limits still apply,
+`validate_implicit`. Original residual limits still apply,
 and all intermediate numerators, denominators, and divisor polynomials must
 also fit the polynomial limits. Degree guards run before multiplication or
 power expansion. If fraction construction cannot fit these bounds, the
@@ -112,7 +112,7 @@ construct the relevant `Mul`, `Add`, and `Pow` nodes with `evaluate=False`
 before passing the expression to the checker. The implicit APIs read strings
 and symbolic JSON without evaluating variable-dependent arithmetic, so an
 intact serialized `1/(1/x)` still requires `x != 0`. Use
-`symbolic_decimals.parse_symbolic_decimals(..., simplify_expression=False)` when earlier decimal
+`symbolic_decimals.parse(..., simplify_expression=False)` when earlier decimal
 parsing must also preserve this structure.
 
 Exact constant arithmetic is folded before polynomial validation, so constant
@@ -128,8 +128,8 @@ Exact rational witness coordinates are normalized as well: `"1/2"` and
 `"2/4"` identify the same point for witness-count requirements.
 
 Decimals are not silently rationalized. If a question permits decimal input,
-run `parse_symbolic_decimals` first and then validate the resulting exact
-expression. Call `validate_implicit_expression_input` from `parse(data)` when
+run `symbolic_decimals.parse` first and then validate the resulting exact
+expression. Call `validate_implicit` from `parse(data)` when
 the question admits powered expressions. Pass the same region used for grading
 so the helper can prove that every submitted power is defined:
 
@@ -148,14 +148,14 @@ def generate(data):
 def parse(data):
     x, y = sp.symbols("x y")
     answer = SympyQuestion(data, "curve", variables=(x, y))
-    symbolic_decimals.parse_symbolic_decimals(answer)
-    equivalence.validate_implicit_expression_input(answer, condition=x >= 0)
+    symbolic_decimals.parse(answer)
+    equivalence.validate_implicit(answer, condition=x >= 0)
 
 
 def grade(data):
     x, y = sp.symbols("x y")
     answer = SympyQuestion(data, "curve", variables=(x, y))
-    result = equivalence.grade_implicit_equivalence(
+    result = equivalence.grade_implicit(
         answer,
         condition=x >= 0,
     )
@@ -164,7 +164,7 @@ def grade(data):
         data["params"]["grading_method"] = result.method
 ```
 
-`grade_implicit_equivalence` reads the correct answer, parsed submission,
+`grade_implicit` reads the correct answer, parsed submission,
 variables, answer name, and weight from the same lens. It sets full or no credit
 from `result.accepted` and returns the unchanged `ImplicitEquivalenceResult` so
 the question can record diagnostics such as the method, timeout, reason, or
@@ -176,11 +176,11 @@ Parse and grade are independent executions: the parse helper stores only the
 ordinary parsed answer or format error, and grading repeats the powered-domain
 or divisor proof using the supplied region. Successful validation preserves the
 submitted expression's stored representation. No proof state is stored in
-`data` or assumed to survive between phases. The lower-level `check_implicit_equivalence` also
+`data` or assumed to survive between phases. The lower-level `check_implicit` also
 accepts a lens as its candidate when callers need a read-only check without
 score mutation.
 
-Use `validate_implicit_polynomial_input` instead when the question intentionally
+Use `validate_implicit_polynomial` instead when the question intentionally
 requires a strict polynomial answer; that API continues to reject rational
 powers.
 
@@ -229,7 +229,7 @@ fast and useful when false rejection is more costly than the possibility of a
 false acceptance, but it is evidence rather than a symbolic proof.
 
 ```python
-result = equivalence.check_implicit_equivalence(
+result = equivalence.check_implicit(
     reference,
     submitted,
     variables=(x, y),
@@ -248,7 +248,7 @@ Use `condition` for a Boolean combination of polynomial relations and
 inequality semantics are compared:
 
 ```python
-result = equivalence.check_implicit_equivalence(
+result = equivalence.check_implicit(
     x,
     x * y,
     variables=(x, y),
@@ -292,7 +292,7 @@ witnesses = ImplicitWitnesses(
 
 By default, sampling inherits the surrounding `plutil.rand` state, including
 the seed established by PrairieLearn. Pass
-`equivalence.check_implicit_equivalence(seed=...)` to use an isolated, reproducible stream.
+`equivalence.check_implicit(seed=...)` to use an isolated, reproducible stream.
 Repeat a witness template in `eq` or `neq` to draw more than one point.
 
 Witnesses are particularly useful for isolated points and components that a
