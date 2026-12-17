@@ -70,6 +70,10 @@ adds a vertical shift, while `scale_through` multiplies the function by a
 constant. Bind all input coordinates; the output coordinate is the binding
 named `y0_name` (default `y`).
 
+For a vector-valued function, `translate_through` takes a nonempty vector
+target of the same dimension. It shifts each component independently and
+returns a tuple of expressions.
+
 ```python
 from sympy import symbols
 
@@ -77,6 +81,7 @@ from plutil import functions
 
 x, y = symbols("x y")
 functions.translate_through(x**2, x=0, y=2)  # -> x**2 + 2
+functions.translate_through((x, x**2), x=1, y=(3, 5))  # -> (x + 2, x**2 + 4)
 functions.scale_through(x**2 + 1, x=0, y=3)  # -> 3*x**2 + 3
 
 # Use another output name when y is an input variable.
