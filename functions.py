@@ -18,6 +18,7 @@ from .common import (
     var_to_symbol,
 )
 from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
+from .vectors import zip as _zip_vectors
 
 
 class _Evaluator[T](Protocol):
@@ -314,11 +315,31 @@ def finite_at(
     return value
 
 
+@overload
 def translate_through(
-    f: ExprInput, *, y0_name: str = "y", **bindings: ExprInput
-) -> sympy.Expr:
-    """Makes a transformation that takes a point `(x0..., y0)` and a
-    function `f` and returns a translated `f'` s.t. `y_0 = f'(x_0,...)`
+    f: ExprInput, *, y0_name: str = "y", **bindings: ExprInput | VectorInput
+) -> sympy.Expr: ...
+@overload
+def translate_through(
+    f: VectorInput, *, y0_name: str = "y", **bindings: ExprInput | VectorInput
+) -> Vector: ...
+def translate_through(
+    f: ExprInput | VectorInput,
+    *,
+    y0_name: str = "y",
+    **bindings: ExprInput | VectorInput,
+) -> sympy.Expr | Vector:
+    """Translate ``f`` so its value at the bound inputs equals the target.
+
+    The target is the binding named by ``y0_name``. For vector-valued ``f``,
+    supply a nonempty vector target of the same dimension. Each component
+    is translated independently and the result is a tuple of expressions.
+
+    Raises:
+        TypeError: If an input coordinate is a vector or ``f`` and its
+            target differ in whether they are scalar or vector-valued.
+        ValueError: If the target is missing, the vector dimensions differ,
+            or either vector is empty.
     """
     y0 = bindings.pop(y0_name, None)
     if y0 is None:
@@ -326,19 +347,28 @@ def translate_through(
             f"`{y0_name}` not found in bindings. Set the output variable in bindings or change y0_name."
         )
 
-    return (
-        _input_to_expr(f)
-        + _input_to_expr(y0)
-        - _eval_at(f, simplify=True, bindings=bindings)
-    )
+    point: dict[str, ExprInput] = {}
+    for name, value in bindings.items():
+        if _is_vector_input(value):
+            raise TypeError(f"Input binding `{name}` must be scalar")
+        point[name] = value
+
+    def shift(component: sympy.Expr, target: sympy.Expr) -> sympy.Expr:
+        return component + target - _eval_at(component, simplify=True, bindings=point)
+
+    if _is_vector_input(f):
+        if _is_vector_input(y0):
+            return _zip_vectors(f, y0, with_=shift)
+    elif not _is_vector_input(y0):
+        return shift(_input_to_expr(f), _input_to_expr(y0))
+
+    raise TypeError("The function and target must both be scalar or both be vectors")
 
 
 def translate_through_(
-    *, y0_name: str = "y", **bindings: ExprInput
-) -> Callable[[ExprInput], sympy.Expr]:
-    """Makes a transformation that takes a point `(x0..., y0)` and a
-    function `f` and returns a translated `f'` s.t. `y_0 = f'(x_0,...)`
-    """
+    *, y0_name: str = "y", **bindings: ExprInput | VectorInput
+) -> _Evaluator[sympy.Expr]:
+    """Return a callable that translates its argument using the given bindings."""
     y0 = bindings.get(y0_name, None)
     if y0 is None:
         raise ValueError(

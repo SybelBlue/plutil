@@ -17,7 +17,7 @@ from plutil import (
     finite_at,
 )
 from plutil.common import eq
-from plutil.functions import rearrange, translate_through_
+from plutil.functions import rearrange, translate_through, translate_through_
 
 
 def test_domain_allows_complex_values_of_roots() -> None:
@@ -241,6 +241,43 @@ def test_translate_through__shifts_function_to_hit_target_point():
 def test_translate_through__requires_output_binding():
     with pytest.raises(ValueError, match="not found in bindings"):
         translate_through_(x=0)
+
+
+@pytest.mark.parametrize(
+    ("vector", "target"),
+    [
+        ((x + y, x**2), [7, 10]),
+        ([x + y, x**2], sympy.Tuple(7, 10)),
+        (
+            sympy.Tuple(x + y, x**2),
+            (pl.sympy_to_json(sympy.Integer(7)), pl.sympy_to_json(sympy.Integer(10))),
+        ),
+        ((pl.sympy_to_json(x + y), pl.sympy_to_json(x**2)), (7, 10)),
+    ],
+)
+def test_translate_through_vector_inputs(vector: VectorInput, target: VectorInput):
+    translated = translate_through(vector, y0_name="z", x=2, y=1, z=target)
+
+    assert translated == (x + y + 4, x**2 + 6)
+    assert eval_at(translated, x=2, y=1) == (7, 10)
+    assert translate_through_(y0_name="z", x=2, y=1, z=target)(vector) == translated
+
+
+def test_translate_through_rejects_mismatched_vector_dimensions():
+    with pytest.raises(ValueError, match="equal dimension"):
+        translate_through((x, x**2), x=2, y=(5,))
+
+
+def test_translate_through_requires_matching_scalar_or_vector_target():
+    with pytest.raises(TypeError, match="function and target"):
+        translate_through((x,), x=2, y=5)
+    with pytest.raises(TypeError, match="function and target"):
+        translate_through(x, x=2, y=(5,))
+
+
+def test_translate_through_requires_scalar_input_bindings():
+    with pytest.raises(TypeError, match="Input binding `x` must be scalar"):
+        translate_through((x,), x=(2,), y=(5,))
 
 
 def test_finite_at_returns_simplified_value():

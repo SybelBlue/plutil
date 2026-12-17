@@ -306,6 +306,20 @@ def test_vector_evaluation_returns_typed_tuples() -> None:
     assert_type(evalf_at_(x=2)(vector), tuple[float, ...])
 
 
+def test_translation_preserves_scalar_and_vector_return_types() -> None:
+    expression = sympy.Symbol("x")
+    vector: VectorInput = (expression, expression**2)
+
+    assert_type(functions.translate_through(expression, x=2, y=5), sympy.Expr)
+    assert_type(functions.translate_through_(x=2, y=5)(expression), sympy.Expr)
+    assert_type(
+        functions.translate_through(vector, x=2, y=(5, 6)), tuple[sympy.Expr, ...]
+    )
+    assert_type(
+        functions.translate_through_(x=2, y=(5, 6))(vector), tuple[sympy.Expr, ...]
+    )
+
+
 def test_vector_calculus_returns_symbolic_vectors() -> None:
     vector: VectorInput = (x, x**2)
 
