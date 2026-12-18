@@ -261,3 +261,60 @@ vectors.same_parametric_line(
 
 Nonlinear components, zero directions, different dimensions, parallel lines at
 different offsets, and nonparallel directions return `False`.
+
+## Hyperplanes and intersections
+
+{py:func}`~plutil.vectors.plane` constructs an `(n - 1)`-dimensional plane in
+`n` coordinates. Supply a point and a normal, a point and `n - 1` independent
+directions, `n` affinely independent points, or two lines whose affine span is
+a hyperplane.
+
+```python
+from plutil import vectors
+from sympy.abc import x, y, z
+
+point = (1, 2, 3)
+surface = vectors.plane(point, normal=(1, 0, 2))  # -> x + 2*z - 7
+vectors.plane(point, directions=((0, 1, 0), (-2, 0, 1)))
+vectors.plane(through=(point, (1, 3, 3), (-1, 2, 4)), variables=("u", "v", "w"))
+vectors.plane(lines=((point, (0, 1, 0)), (point, (-2, 0, 1))))
+vectors.plane((0, 0, 0, 2), normal=(0, 0, 0, 1))  # -> x4 - 2
+```
+
+The default output is an expression equal to zero on the plane. Choose
+`form="equation"` for a SymPy equality or `form="normal"` for the normal
+vector. `variables=` names the coordinate axes and accepts a name, symbol, or
+sequence of either. The defaults are `(x,)`, `(x, y)`, `(x, y, z)`, then
+`(x1, ..., xn)` for `n >= 4`.
+
+{py:func}`~plutil.vectors.intersection` accepts lines and planes in matching
+dimensions. Supply a line as `(point, direction)` or as an affine tuple. For
+an affine tuple, name its variable in `parameters=(left, right)`, using `None`
+for each plane or point-direction line. `plane(lines=...)` uses the same
+convention. Supply a plane as an expression equal to zero or a SymPy equality.
+For a pair of planes, provide `variables=` if the axes differ from `(x, y, z)`.
+For a line and a plane, the default axes follow the dimension of the line.
+Default axes match symbols by name, including symbols with assumptions. Pass
+`variables=` explicitly to use a default axis name from another dimension as a
+symbolic coefficient.
+
+```python
+from sympy.abc import s, t
+
+line = (1 + 2 * (s + 1), 2, 3 + (s + 1))
+root = vectors.intersection(line, z, parameters=(s, None), details=True)
+root.geometry  # -> (-5, 2, 0)
+root.parameters  # -> (-4, None)
+trace = vectors.intersection(z, surface, parameter=t)  # -> (7, t, 0)
+```
+
+The default result is a tuple for a point or a parametrized intersection, the
+left zero-level expression for coincident planes, or `None` for disjoint
+operands. With `details=True`, the result also provides its `kind` (`"point"`,
+`"line"`, `"flat"`, `"plane"`, or `"empty"`) and any unique input parameter
+values. A `"flat"` has two or more free parameters. `parameter=` can name
+them all or supply the first name and let the helper number the rest. Both
+helpers accept `simplify=False` to skip final output simplification. They treat
+floating-point components and coefficients as exact rationals using their
+decimal representations. Results with symbolic coefficients describe the generic
+case and may change at special values of the symbols.

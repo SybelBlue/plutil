@@ -41,7 +41,7 @@ from .functions import (
 from .functions import eval_at_ as _eval_at_
 from .lenses import SympyQuestion as _SympyQuestion
 from .sets import _finite_set_values
-from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
+from .vectors._core import Vector, VectorInput, _is_vector_input, _sympify_vector
 
 
 class _CalculusOperation(Protocol):

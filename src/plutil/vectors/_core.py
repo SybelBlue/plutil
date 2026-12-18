@@ -1,9 +1,4 @@
-"""Symbolic operations and predicates for vectors and affine parametric lines.
-
-The relationship predicates in this module use direction-oriented semantics:
-the zero vector is neither parallel nor orthogonal to another vector. Empty
-component sequences are not treated as vectors.
-"""
+"""Vector inputs, arithmetic, projections, and direction predicates."""
 
 from __future__ import annotations
 
@@ -13,29 +8,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import reduce, wraps
 from itertools import combinations, islice, repeat
 from typing import Literal, TypeIs, cast, overload
-from warnings import deprecated as _deprecated
 
 import prairielearn as pl
 import sympy as sp
 
-from ._compat import _set_alias_target
-from .common import (
-    ExprInput,
-    ExprLike,
-    Variable,
-    _finish,
-    _input_to_expr,
-    eq,
-    require_expr,
-    var_to_symbol,
-)
-from .equivalence import check_numeric
+from ..common import ExprInput, ExprLike, _finish, _input_to_expr, eq, require_expr
 
 type Vector = tuple[sp.Expr, ...]
 type VectorLike = Sequence[ExprLike] | sp.Tuple
-"""A native or SymPy tuple/sequence of expression values."""
 type VectorInput = Sequence[ExprInput] | sp.Tuple
-"""A native or SymPy vector whose components may be symbolic JSON."""
 type _IndexedRow = tuple[int, *tuple[sp.Expr, ...]]
 type _ExpressionComparison = Callable[[sp.Expr, sp.Expr], bool]
 
@@ -47,7 +28,7 @@ def _validate_dimension(n: int) -> None:
         raise ValueError("n must be positive")
 
 
-def _is_vector_input(value: ExprInput | VectorInput) -> TypeIs[VectorInput]:
+def _is_vector_input(value: object) -> TypeIs[VectorInput]:
     return isinstance(value, (Sequence, sp.Tuple)) and not isinstance(
         value, (str, bytes, bytearray)
     )
@@ -547,140 +528,6 @@ def is_perp(
     return are_orthogonal(left, right, *vectors)
 
 
-def _broadly_equivalent(left: sp.Expr, right: sp.Expr) -> bool:
-    """Try exact equality, then probabilistic equality over real free symbols."""
-    if eq(left, right):
-        return True
-
-    symbols = sorted(
-        left.free_symbols | right.free_symbols,
-        key=lambda symbol: symbol.sort_key(),
-    )
-    replacements = {
-        symbol: sp.Symbol(f"_vector_variable_{index}", real=True)
-        for index, symbol in enumerate(symbols)
-    }
-    left_for_check = require_expr(left.xreplace(replacements))
-    right_for_check = require_expr(right.xreplace(replacements))
-    domains = {replacement.name: sp.Reals for replacement in replacements.values()}
-    try:
-        return check_numeric(left_for_check, right_for_check, **domains)
-    except (TypeError, ValueError, NotImplementedError):
-        return False
-
-
-def _are_parallel(
-    left: Vector,
-    right: Vector,
-    *,
-    compare: _ExpressionComparison,
-) -> bool:
-    if (
-        not _same_nonzero_dimension(left, right)
-        or _is_zero_vector(left, compare=compare)
-        or _is_zero_vector(right, compare=compare)
-    ):
-        return False
-
-    products = (
-        _cross_product(left, right)
-        if len(left) == 3
-        else tuple(
-            left[i] * right[j] - left[j] * right[i]
-            for i in range(len(left))
-            for j in range(i + 1, len(left))
-        )
-    )
-    return all(compare(product, sp.S.Zero) for product in products)
-
-
-def _affine_line_parts(
-    parametrization: Vector,
-    parameter: sp.Symbol,
-) -> tuple[Vector, Vector] | None:
-    if any(
-        not eq(sp.diff(component, parameter, 2), sp.S.Zero)
-        for component in parametrization
-    ):
-        return None
-
-    point = tuple(component.subs(parameter, 0) for component in parametrization)
-    direction = tuple(sp.diff(component, parameter) for component in parametrization)
-    return point, direction
-
-
-def same_parametric_line(
-    left: VectorInput,
-    right: VectorInput,
-    *,
-    parameter: Variable,
-) -> bool:
-    """Return whether two affine parametrizations describe the same line.
-
-    Each component is sympified, and affine structure is validated exactly.
-    Direction and offset comparisons try exact symbolic equality first, then
-    use :func:`plutil.equivalence.check_numeric` over the real domain of every free
-    symbol. This fallback makes the result a grading heuristic rather than a
-    proof of equivalence.
-
-    Both parametrizations must be nonempty, have the same dimension, be affine
-    in ``parameter``, and have a nonzero direction. Their directions may differ
-    by any nonzero scaling, including reversal, and their parameter-zero points
-    may differ by a shift along the line.
-
-    ``parameter`` may be a variable name or a plain :class:`sympy.Symbol`; no
-    assumptions such as ``real=True`` are required. Mismatched dimensions,
-    nonlinear components, and zero directions return ``False``.
-
-    Raises:
-        TypeError: If a component cannot be parsed to a SymPy expression.
-    """
-    parameter_symbol = var_to_symbol(parameter)
-
-    left_line = _sympify_vector(left)
-    right_line = _sympify_vector(right)
-    if not _same_nonzero_dimension(left_line, right_line):
-        return False
-    if any(
-        component.has(sp.nan, sp.oo, -sp.oo, sp.zoo)
-        for component in (*left_line, *right_line)
-    ):
-        return False
-
-    left_parts = _affine_line_parts(
-        left_line,
-        parameter_symbol,
-    )
-    right_parts = _affine_line_parts(
-        right_line,
-        parameter_symbol,
-    )
-    if left_parts is None or right_parts is None:
-        return False
-
-    left_point, left_direction = left_parts
-    right_point, right_direction = right_parts
-    if not _are_parallel(
-        left_direction,
-        right_direction,
-        compare=_broadly_equivalent,
-    ):
-        return False
-
-    offset = tuple(
-        left_component - right_component
-        for left_component, right_component in builtins.zip(left_point, right_point)
-    )
-    return _is_zero_vector(
-        offset,
-        compare=_broadly_equivalent,
-    ) or _are_parallel(
-        offset,
-        right_direction,
-        compare=_broadly_equivalent,
-    )
-
-
 def hat(v: VectorInput) -> Vector:
     """Return the unit vector in the direction of ``v``.
 
@@ -729,17 +576,3 @@ def rejecthat(v: VectorInput, onto: VectorInput) -> Vector:
     Use :func:`away` for the length of the perpendicular remainder.
     """
     return hat(reject(v, onto))
-
-
-@_deprecated("Use plutil.vectors.same_parametric_line() instead.")
-def are_equivalent_parametric_lines(
-    left: VectorInput,
-    right: VectorInput,
-    *,
-    parameter: Variable,
-) -> bool:
-    """Deprecated alias for :func:`plutil.vectors.same_parametric_line`."""
-    return same_parametric_line(left, right, parameter=parameter)
-
-
-_set_alias_target(are_equivalent_parametric_lines, same_parametric_line)
