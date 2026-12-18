@@ -18,8 +18,8 @@ from .common import (
     require_expr,
     var_to_symbol,
 )
-from .vectors import Vector, VectorInput, _is_vector_input, _sympify_vector
-from .vectors import zip as _zip_vectors
+from .vectors._core import Vector, VectorInput, _is_vector_input, _sympify_vector
+from .vectors._core import zip as _zip_vectors
 
 
 class _Evaluator[T](Protocol):
