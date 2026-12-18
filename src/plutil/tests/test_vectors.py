@@ -705,3 +705,156 @@ def test_equivalent_affine_lines_accepts_a_parameter_name() -> None:
         (1 + t, 2 + 2 * t),
         parameter="t",
     )
+
+
+def test_plane_and_intersection_construct_the_trace_from_shifted_lines() -> None:
+    a, b, s, t, x, y, z = sp.symbols("a b s t x y z")
+    point = (a, b, sp.Integer(2))
+    u, v = (1, 2, -1), (2, 0, 1)
+    left = vectors.add(point, vectors.mul(t, u))
+    right = vectors.add(point, vectors.mul(s + 1, v))
+    plane = vectors.plane(point, directions=(u, v))
+
+    assert plane == 2 * (x - a) - 3 * (y - b) - 4 * (z - 2)
+    assert vectors.plane(lines=(left, right), parameters=(t, "s")) == plane
+    assert vectors.intersection(left, right, parameters=(t, s), details=True) == (
+        vectors.IntersectionResult("point", point, (sp.S.Zero, sp.S.NegativeOne))
+    )
+    root = (a - 4, b, sp.S.Zero)
+    assert vectors.intersection(right, z, parameters=(s, None)) == root
+    assert vectors.intersection(z, right, parameters=(None, s), details=True) == (
+        vectors.IntersectionResult("point", root, (None, sp.Integer(-3)))
+    )
+    trace = vectors.intersection(z, plane, parameter=t)
+    assert isinstance(trace, tuple)
+    assert trace[0].subs(t, 0) == 0
+    assert same_parametric_line(trace, (a - 4 + 3 * t, b + 2 * t, 0), parameter=t)
+
+
+def test_plane_constructs_hyperplanes_from_directions_points_and_normals() -> None:
+    a, x1, x2, x3, x4 = sp.symbols("a x1 x2 x3 x4")
+    anchor = (0, 0, 0, a)
+    directions = [basis(i, n=4) for i in range(3)]
+    points = [anchor, *(vectors.add(anchor, direction) for direction in directions)]
+
+    assert vectors.plane(anchor, directions=directions) == a - x4
+    assert vectors.plane(through=points, variables=(x1, x2, x3, x4)) == a - x4
+    assert vectors.plane(anchor, normal=sp.Tuple(0, 0, 0, 2)) == 2 * (x4 - a)
+    assert vectors.plane(anchor, directions=directions, form="normal") == (0, 0, 0, -1)
+    assert vectors.plane(anchor, directions=directions, form="equation") == sp.Eq(
+        a - x4, 0
+    )
+    assert vectors.plane(through=((2,),), variables="u") == sp.Symbol("u") - 2
+
+
+def test_plane_from_lines_uses_the_dimension_of_their_affine_span() -> None:
+    x, y, z, x4 = sp.symbols("x y z x4")
+    first = ((0, 0, 2), (1, 0, 0))
+    parallel = ((0, 1, 2), (2, 0, 0))
+    assert vectors.plane(lines=(first, parallel)) == z - 2
+    with pytest.raises(ValueError, match="span a unique hyperplane"):
+        vectors.plane(lines=(first, ((0, 1, 3), (0, 1, 0))))
+    with pytest.raises(ValueError, match="span a unique hyperplane"):
+        vectors.plane(lines=(first, first))
+
+    lines = (((0, 0, 0, 2), (1, 0, 0, 0)), ((0, 0, 1, 2), (0, 1, 0, 0)))
+    assert vectors.plane(lines=lines) == 2 - x4
+    assert vectors.plane((0, 0), directions=((1, 2),), variables=(x, y)) == 2 * x - y
+
+
+def test_plane_rejects_degenerate_spans_and_dimension_mismatches() -> None:
+    with pytest.raises(ValueError, match="nonzero normal"):
+        vectors.plane((1, 2), normal=(0, 0))
+    with pytest.raises(ValueError, match="nonzero normal"):
+        vectors.plane(through=((0, 0, 0), (1, 0, 0), (2, 0, 0)))
+    with pytest.raises(ValueError, match="n - 1 directions"):
+        vectors.plane((1, 2, 3, 4), directions=((1, 0, 0, 0), (0, 1, 0, 0)))
+    with pytest.raises(ValueError, match="dimension n"):
+        vectors.plane(through=((1, 2), (1, 2, 3)))
+    with pytest.raises(ValueError, match="number of variables must match"):
+        vectors.plane((1, 2), normal=(1, 0), variables="x")
+
+
+def test_intersection_classifies_parallel_skew_and_contained_inputs() -> None:
+    t, z = sp.symbols("t z")
+    line = ((0, 0, 0), (1, 0, 0))
+    assert vectors.intersection(line, ((0, 1, 0), (1, 0, 0))) is None
+    assert vectors.intersection(line, ((0, 1, 1), (0, 1, 0))) is None
+    assert vectors.intersection(line, ((1, 0, 0), (-1, 0, 0))) == (t, 0, 0)
+    assert vectors.intersection(line, z + 1) is None
+    assert vectors.intersection(z, line, details=True) == (
+        vectors.IntersectionResult("line", (t, sp.S.Zero, sp.S.Zero))
+    )
+    assert vectors.intersection(z, 2 * z - 1) is None
+    assert vectors.intersection(z + 1, -2 * z - 2, details=True) == (
+        vectors.IntersectionResult("plane", z + 1)
+    )
+
+
+def test_intersection_accepts_equalities_serialized_vectors_and_shared_parameter_names() -> (
+    None
+):
+    t, z = sp.symbols("t z")
+    line = ([pl.sympy_to_json(sp.S.Zero), 0, 0], sp.Tuple(2, 4, 6))
+    equation = vectors.plane((0, 0, 1), normal=(0, 0, 1), form="equation")
+    point = (sp.Rational(1, 3), sp.Rational(2, 3), 1)
+    assert vectors.intersection(line, equation) == point
+    assert vectors.intersection(line, pl.sympy_to_json(z - 1)) == point
+    assert vectors.intersection((t, 2 * t), (1 - t, t), parameters=(t, t)) == point[:2]
+
+
+def test_intersection_handles_hyperplanes_in_other_dimensions() -> None:
+    x, y, u, v, t, t1 = sp.symbols("x y u v t t1")
+    assert vectors.intersection(x + y, x - y - 1, variables=(x, y)) == (
+        sp.Rational(1, 2),
+        sp.Rational(-1, 2),
+    )
+    assert vectors.intersection(x, x - 1, variables=x) is None
+
+    x1, x2, _, x4 = axes = sp.symbols("x1:5")
+    vertical = vectors.plane((0, 0, 0, t), normal=(0, 0, 0, 1))
+    result = vectors.intersection(
+        x1 + x2, vertical, variables=axes, parameter=(u, v), details=True
+    )
+    assert result == vectors.IntersectionResult("flat", (-u, u, v, t))
+    assert vectors.intersection(x1 + x2, vertical, variables=axes) == (
+        -t1,
+        t1,
+        sp.Symbol("t2"),
+        t,
+    )
+    assert vectors.intersection(((0, 0, 0, 0), (1, 2, 3, 4)), x4 - 3) == (
+        sp.Rational(3, 4),
+        sp.Rational(3, 2),
+        sp.Rational(9, 4),
+        3,
+    )
+
+
+def test_intersection_validates_affine_inputs_and_output_parameter_names() -> None:
+    t, z = sp.symbols("t z")
+    with pytest.raises(ValueError, match="requires an input parameter"):
+        vectors.intersection((t, 0), ((0, 0), (1, 0)))
+    with pytest.raises(ValueError, match="must be affine"):
+        vectors.intersection((t**2, 0), ((0, 0), (1, 0)), parameters=(t, None))
+    with pytest.raises(ValueError, match="must be affine"):
+        vectors.intersection(z**2 - 1, z)
+    with pytest.raises(ValueError, match="nonzero direction"):
+        vectors.intersection(((0, 0, 0), (0, 0, 0)), z)
+    with pytest.raises(ValueError, match="same dimension"):
+        vectors.intersection(((0, 0), (1, 0)), z, variables=("x", "y", "z"))
+    with pytest.raises(ValueError, match="output parameter names"):
+        vectors.intersection(((0, t, 0), (1, 0, 0)), z, parameter=t)
+
+
+def test_geometry_can_skip_final_output_simplification() -> None:
+    a, t, z = sp.symbols("a t z")
+    factor = sp.sin(a) ** 2 + sp.cos(a) ** 2
+    assert vectors.plane((0, 0), normal=(factor, 0), form="normal") == (1, 0)
+    assert vectors.plane((0, 0), normal=(factor, 0), form="normal", simplify=False) == (
+        factor,
+        0,
+    )
+    line = ((0, 0, 0), (factor, 0, 0))
+    assert vectors.intersection(line, z) == (t, 0, 0)
+    assert vectors.intersection(line, z, simplify=False) == (t * factor, 0, 0)
