@@ -6,11 +6,12 @@ import io
 import re
 import tokenize
 from collections.abc import Sequence
+from warnings import deprecated as _deprecated
 
 import prairielearn.sympy_utils as psu
 import sympy
 
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .common import _var_names
 from .lenses import SympyQuestion
 
@@ -249,4 +250,31 @@ def parse(
     return True
 
 
-parse_symbolic_decimals = _deprecated_alias(__name__, "parse_symbolic_decimals", parse)
+@_deprecated("Use plutil.symbolic_decimals.parse() instead.")
+def parse_symbolic_decimals(
+    lens: SympyQuestion,
+    *,
+    max_mantissa_digits: int = 3,
+    formula_editor: bool = False,
+    allow_complex: bool = False,
+    allow_sets: bool = False,
+    allow_trig_functions: bool = True,
+    custom_functions: Sequence[str] = (),
+    imaginary_unit: str = "i",
+    simplify_expression: bool = True,
+) -> bool:
+    """Deprecated alias for :func:`plutil.symbolic_decimals.parse`."""
+    return parse(
+        lens,
+        max_mantissa_digits=max_mantissa_digits,
+        formula_editor=formula_editor,
+        allow_complex=allow_complex,
+        allow_sets=allow_sets,
+        allow_trig_functions=allow_trig_functions,
+        custom_functions=custom_functions,
+        imaginary_unit=imaginary_unit,
+        simplify_expression=simplify_expression,
+    )
+
+
+_set_alias_target(parse_symbolic_decimals, parse)

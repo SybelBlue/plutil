@@ -13,11 +13,12 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import reduce, wraps
 from itertools import combinations, islice, repeat
 from typing import Literal, TypeIs, cast, overload
+from warnings import deprecated as _deprecated
 
 import prairielearn as pl
 import sympy as sp
 
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .common import (
     ExprInput,
     ExprLike,
@@ -730,6 +731,15 @@ def rejecthat(v: VectorInput, onto: VectorInput) -> Vector:
     return hat(reject(v, onto))
 
 
-are_equivalent_parametric_lines = _deprecated_alias(
-    __name__, "are_equivalent_parametric_lines", same_parametric_line
-)
+@_deprecated("Use plutil.vectors.same_parametric_line() instead.")
+def are_equivalent_parametric_lines(
+    left: VectorInput,
+    right: VectorInput,
+    *,
+    parameter: Variable,
+) -> bool:
+    """Deprecated alias for :func:`plutil.vectors.same_parametric_line`."""
+    return same_parametric_line(left, right, parameter=parameter)
+
+
+_set_alias_target(are_equivalent_parametric_lines, same_parametric_line)

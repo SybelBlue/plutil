@@ -1,9 +1,10 @@
 import math
 from typing import Literal
+from warnings import deprecated as _deprecated
 
 import sympy as sp
 
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .lenses import SympyQuestion
 from .rand.sp import Domain
 
@@ -181,10 +182,36 @@ def grade_finite(lens: SympyQuestion) -> bool:
     return True
 
 
-reject_non_sympy_set_input = _deprecated_alias(
-    __name__, "reject_non_sympy_set_input", reject_non_set
-)
-reject_set_outside_domain = _deprecated_alias(
-    __name__, "reject_set_outside_domain", reject_outside_domain
-)
-grade_sympy_set = _deprecated_alias(__name__, "grade_sympy_set", grade_finite)
+@_deprecated("Use plutil.sets.reject_non_set() instead.")
+def reject_non_sympy_set_input(
+    lens: SympyQuestion,
+    *,
+    mode: Literal["all", "finite-set-only", "interval-only"] = "all",
+) -> bool:
+    """Deprecated alias for :func:`plutil.sets.reject_non_set`."""
+    return reject_non_set(lens, mode=mode)
+
+
+@_deprecated("Use plutil.sets.reject_outside_domain() instead.")
+def reject_set_outside_domain(
+    lens: SympyQuestion,
+    domain: Domain,
+    *,
+    nested_set_checking: Literal["require-flat", "recurse", "ignore"] = "require-flat",
+    message: str | None = "Every value in the set must be in {domain}.",
+) -> bool:
+    """Deprecated alias for :func:`plutil.sets.reject_outside_domain`."""
+    return reject_outside_domain(
+        lens, domain, nested_set_checking=nested_set_checking, message=message
+    )
+
+
+@_deprecated("Use plutil.sets.grade_finite() instead.")
+def grade_sympy_set(lens: SympyQuestion) -> bool:
+    """Deprecated alias for :func:`plutil.sets.grade_finite`."""
+    return grade_finite(lens)
+
+
+_set_alias_target(reject_non_sympy_set_input, reject_non_set)
+_set_alias_target(reject_set_outside_domain, reject_outside_domain)
+_set_alias_target(grade_sympy_set, grade_finite)

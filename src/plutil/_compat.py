@@ -1,21 +1,13 @@
-"""Support callable aliases while their old public names are deprecated."""
+"""Introspection support for legacy callable names."""
 
 from collections.abc import Callable
-from functools import wraps
-from typing import cast
-from warnings import warn
+from functools import update_wrapper
 
 
-def deprecated_alias[F: Callable[..., object]](module: str, name: str, target: F) -> F:
-    """Forward to a public function, preserving its signature and type."""
-    replacement = f"{target.__module__}.{target.__name__}"
-
-    @wraps(target)
-    def alias(*args, **kwargs):
-        warn(f"Use {replacement}() instead.", DeprecationWarning, stacklevel=2)
-        return target(*args, **kwargs)
-
-    alias.__module__ = module
-    alias.__name__ = alias.__qualname__ = name
-    alias.__doc__ = f"Deprecated alias for :func:`{replacement}`."
-    return cast(F, alias)
+def _set_alias_target(
+    alias: Callable[..., object], target: Callable[..., object]
+) -> None:
+    """Expose the target to introspection while keeping the alias's public name."""
+    update_wrapper(
+        alias, target, assigned=("__annotations__", "__type_params__"), updated=()
+    )

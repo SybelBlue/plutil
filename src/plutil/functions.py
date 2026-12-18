@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from typing import Protocol, overload
+from warnings import deprecated as _deprecated
 
 import sympy
 
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .common import (
     ExprInput,
     ExprLike,
@@ -410,4 +411,15 @@ def scale_through_(
     return lambda f: scale_through(f, y0_name=y0_name, **bindings)
 
 
-rearrange_eqn = _deprecated_alias(__name__, "rearrange_eqn", rearrange)
+@_deprecated("Use plutil.functions.rearrange() instead.")
+def rearrange_eqn(
+    equation: sympy.Basic | None = None,
+    *,
+    isolate: Variable | None = None,
+    **equation_kwarg: ExprInput,
+) -> sympy.Expr:
+    """Deprecated alias for :func:`plutil.functions.rearrange`."""
+    return rearrange(equation, isolate=isolate, **equation_kwarg)
+
+
+_set_alias_target(rearrange_eqn, rearrange)

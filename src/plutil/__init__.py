@@ -1,9 +1,10 @@
 from importlib import import_module as _import_module
 from types import ModuleType as _ModuleType
 from typing import TYPE_CHECKING, Final
+from warnings import deprecated as _deprecated
 
 from . import choices, fabc, feedback, fmt, obfuscations, rand, vectors
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .assumptions import (
     AssumptionsTypedDict,
     check,
@@ -105,9 +106,24 @@ else:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-award_interval_clusivity_credit = _deprecated_alias(
-    __name__, "award_interval_clusivity_credit", _award_interval_clusivity
-)
+@_deprecated("Use plutil.credit.award_interval_clusivity() instead.")
+def award_interval_clusivity_credit(
+    lens: SympyQuestion,
+    *,
+    partial_score: float = 0.5,
+    feedback: str | None = feedback.INTERVAL_CLUSIVITY,
+    preserve_higher: bool = True,
+) -> bool:
+    """Deprecated alias for :func:`plutil.credit.award_interval_clusivity`."""
+    return _award_interval_clusivity(
+        lens,
+        partial_score=partial_score,
+        feedback=feedback,
+        preserve_higher=preserve_higher,
+    )
+
+
+_set_alias_target(award_interval_clusivity_credit, _award_interval_clusivity)
 
 
 __all__: Final[tuple[str, ...]] = (

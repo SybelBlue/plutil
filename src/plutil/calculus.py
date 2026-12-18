@@ -14,7 +14,7 @@ import prairielearn.sympy_utils as psu
 import sympy
 from sympy.calculus.util import continuous_domain as _continuous_domain
 
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .common import (
     ExprInput,
     ExprLike,
@@ -1084,14 +1084,149 @@ SympyQuestion = _SympyQuestion
 eval_at_ = _eval_at_
 rule = _rule
 
-award_missing_constant_credit = _deprecated_alias(
-    __name__, "award_missing_constant_credit", _award_missing_constant
-)
-missing_constant = _deprecated_alias(__name__, "missing_constant", _missing_constant)
-approximate_area = _deprecated_alias(__name__, "approximate_area", reimann_sum)
-mean_value_theorem = _deprecated_alias(__name__, "mean_value_theorem", mvt)
-tangent_of = _deprecated_alias(__name__, "tangent_of", tangent)
-tangent_of_ = _deprecated_alias(__name__, "tangent_of_", tangent_)
-secant_of = _deprecated_alias(__name__, "secant_of", secant)
-secant_of_ = _deprecated_alias(__name__, "secant_of_", secant_)
-arc_length_of = _deprecated_alias(__name__, "arc_length_of", arc_length)
+
+@deprecated("Use plutil.credit.award_missing_constant() instead.")
+def award_missing_constant_credit(
+    lens: SympyQuestion,
+    C: Variable = "C",
+    partial_score: float = 0.8,
+    feedback: str | None = None,
+) -> bool:
+    """Deprecated alias for :func:`plutil.credit.award_missing_constant`."""
+    return _award_missing_constant(lens, C, partial_score, feedback)
+
+
+@deprecated("Use plutil.feedback.missing_constant() instead.")
+def missing_constant(C: Variable = "C") -> str:
+    """Deprecated alias for :func:`plutil.feedback.missing_constant`."""
+    return _missing_constant(C)
+
+
+@deprecated("Use plutil.calculus.reimann_sum() instead.")
+def approximate_area[key: NumberLike, value: NumberLike](
+    f: ExprInput | dict[key, value],
+    *,
+    d: Variable,
+    bounds: tuple[ExprLike, ExprLike],
+    n: int,
+    method: Literal["left", "right", "midpoint"],
+) -> ExprLike:
+    """Deprecated alias for :func:`plutil.calculus.reimann_sum`."""
+    return reimann_sum(f, d=d, bounds=bounds, n=n, method=method)
+
+
+@deprecated("Use plutil.calculus.mvt() instead.")
+def mean_value_theorem(
+    f: ExprInput,
+    *,
+    d: Variable,
+    bounds: tuple[NumberLike, NumberLike],
+) -> tuple[Sequence[sympy.Expr], sympy.Expr]:
+    """Deprecated alias for :func:`plutil.calculus.mvt`."""
+    return mvt(f, d=d, bounds=bounds)
+
+
+@overload
+def tangent_of(
+    f: ExprInput, *, simplify: bool = True, **point: ExprInput
+) -> sympy.Expr: ...
+@overload
+def tangent_of(
+    *, f: ExprInput, d: Variable, at: _Point2, y0_name: str = "y"
+) -> sympy.Expr: ...
+@overload
+def tangent_of(
+    *, df: ExprInput, d: Variable, at: _Point2, y0_name: str = "y"
+) -> sympy.Expr: ...
+@overload
+def tangent_of(
+    *,
+    x_t: ExprInput,
+    y_t: ExprInput,
+    out_x: Variable = "x",
+    simplify: bool = True,
+    **point: ExprInput,
+) -> sympy.Expr: ...
+@deprecated("Use plutil.calculus.tangent() instead.")
+def tangent_of(*args: Any, **kwargs: Any) -> sympy.Expr:
+    """Deprecated alias for :func:`plutil.calculus.tangent`."""
+    return tangent(*args, **kwargs)
+
+
+@overload
+def tangent_of_(
+    *, simplify: bool = True, **point: ExprInput
+) -> Callable[[ExprInput], sympy.Expr]: ...
+@overload
+def tangent_of_(
+    *, d: Variable, at: _Point2, y0_name: str = "y"
+) -> Callable[[ExprInput], sympy.Expr]: ...
+@deprecated("Use plutil.calculus.tangent_() instead.")
+def tangent_of_(*args: Any, **kwargs: Any) -> Callable[[ExprInput], sympy.Expr]:
+    """Deprecated alias for :func:`plutil.calculus.tangent_`."""
+    return tangent_(*args, **kwargs)
+
+
+@overload
+def secant_of(
+    f: ExprInput,
+    *,
+    simplify: bool = True,
+    **endpoints: tuple[ExprInput, ExprInput],
+) -> sympy.Expr: ...
+@overload
+def secant_of(
+    *,
+    x_t: ExprInput,
+    y_t: ExprInput,
+    out_x: Variable = "x",
+    simplify: bool = True,
+    **endpoints: tuple[ExprInput, ExprInput],
+) -> sympy.Expr: ...
+@deprecated("Use plutil.calculus.secant() instead.")
+def secant_of(*args: Any, **kwargs: Any) -> sympy.Expr:
+    """Deprecated alias for :func:`plutil.calculus.secant`."""
+    return secant(*args, **kwargs)
+
+
+@deprecated("Use plutil.calculus.secant_() instead.")
+def secant_of_(
+    *, simplify: bool = True, **endpoints: tuple[ExprInput, ExprInput]
+) -> Callable[[ExprInput], sympy.Expr]:
+    """Deprecated alias for :func:`plutil.calculus.secant_`."""
+    return secant_(simplify=simplify, **endpoints)
+
+
+@overload
+def arc_length_of(
+    *,
+    t: Variable,
+    y_t: ExprInput,
+    x_t: ExprInput | None = None,
+    bounds: tuple[ExprLike, ExprLike] | None = None,
+    evaluate: bool = True,
+) -> sympy.Expr: ...
+@overload
+def arc_length_of(
+    *,
+    t: Variable,
+    dy_t: ExprInput,
+    dx_t: ExprInput = 1,
+    bounds: tuple[ExprLike, ExprLike] | None = None,
+    evaluate: bool = True,
+) -> sympy.Expr: ...
+@deprecated("Use plutil.calculus.arc_length() instead.")
+def arc_length_of(*args: Any, **kwargs: Any) -> sympy.Expr:
+    """Deprecated alias for :func:`plutil.calculus.arc_length`."""
+    return arc_length(*args, **kwargs)
+
+
+_set_alias_target(award_missing_constant_credit, _award_missing_constant)
+_set_alias_target(missing_constant, _missing_constant)
+_set_alias_target(approximate_area, reimann_sum)
+_set_alias_target(mean_value_theorem, mvt)
+_set_alias_target(tangent_of, tangent)
+_set_alias_target(tangent_of_, tangent_)
+_set_alias_target(secant_of, secant)
+_set_alias_target(secant_of_, secant_)
+_set_alias_target(arc_length_of, arc_length)

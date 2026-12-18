@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from time import monotonic as _monotonic
 from typing import Literal, cast
+from warnings import deprecated as _deprecated
 
 import numpy as np
 import sympy as sp
@@ -36,7 +37,7 @@ from sympy.polys.polyerrors import (
 )
 
 from . import rand
-from ._compat import deprecated_alias as _deprecated_alias
+from ._compat import _set_alias_target
 from .common import (
     ExprInput,
     OneOrMore,
@@ -2595,22 +2596,172 @@ def check_numeric_then_symbolic(
     return False
 
 
-validate_implicit_polynomial_input = _deprecated_alias(
-    __name__, "validate_implicit_polynomial_input", validate_implicit_polynomial
-)
-validate_implicit_expression_input = _deprecated_alias(
-    __name__, "validate_implicit_expression_input", validate_implicit
-)
-check_implicit_equivalence = _deprecated_alias(
-    __name__, "check_implicit_equivalence", check_implicit
-)
-grade_implicit_equivalence = _deprecated_alias(
-    __name__, "grade_implicit_equivalence", grade_implicit
-)
-equal_or_equivalent = _deprecated_alias(
-    __name__, "equal_or_equivalent", check_with_numeric_fallback
-)
-equivalent_and_equal = _deprecated_alias(
-    __name__, "equivalent_and_equal", check_numeric_then_symbolic
-)
-equivalent = _deprecated_alias(__name__, "equivalent", check_numeric)
+@_deprecated("Use plutil.equivalence.validate_implicit_polynomial() instead.")
+def validate_implicit_polynomial_input(
+    lens: SympyQuestion,
+    *,
+    max_variables: int = _CAD_MAX_VARIABLES,
+    max_total_degree: int = _CAD_MAX_TOTAL_DEGREE,
+    max_terms: int = _CAD_MAX_TERMS_PER_POLYNOMIAL,
+    max_coefficient_bits: int = _CAD_MAX_COEFFICIENT_BITS,
+) -> bool:
+    """Deprecated alias for :func:`plutil.equivalence.validate_implicit_polynomial`."""
+    return validate_implicit_polynomial(
+        lens,
+        max_variables=max_variables,
+        max_total_degree=max_total_degree,
+        max_terms=max_terms,
+        max_coefficient_bits=max_coefficient_bits,
+    )
+
+
+@_deprecated("Use plutil.equivalence.validate_implicit() instead.")
+def validate_implicit_expression_input(
+    lens: SympyQuestion,
+    *,
+    condition: sp.Basic | bool = True,
+    domains: VariableDomains | None = None,
+    timeout_seconds: float = 1.0,
+    max_variables: int = _CAD_MAX_VARIABLES,
+    max_total_degree: int = _CAD_MAX_TOTAL_DEGREE,
+    max_terms: int = _CAD_MAX_TERMS_PER_POLYNOMIAL,
+    max_coefficient_bits: int = _CAD_MAX_COEFFICIENT_BITS,
+) -> bool:
+    """Deprecated alias for :func:`plutil.equivalence.validate_implicit`."""
+    return validate_implicit(
+        lens,
+        condition=condition,
+        domains=domains,
+        timeout_seconds=timeout_seconds,
+        max_variables=max_variables,
+        max_total_degree=max_total_degree,
+        max_terms=max_terms,
+        max_coefficient_bits=max_coefficient_bits,
+    )
+
+
+@_deprecated("Use plutil.equivalence.check_implicit() instead.")
+def check_implicit_equivalence(
+    reference: ExprInput | str,
+    candidate: ExprInput | str | SympyQuestion,
+    *,
+    variables: OneOrMore[Variable],
+    condition: sp.Basic | bool = True,
+    domains: VariableDomains | None = None,
+    witnesses: ImplicitWitnesses | None = None,
+    strategy: ImplicitStrategy = "auto",
+    on_inconclusive: InconclusivePolicy = "reject",
+    timeout_seconds: float = 1.0,
+    seed: int | None = None,
+    slices_per_variable: int = 5,
+) -> ImplicitEquivalenceResult:
+    """Deprecated alias for :func:`plutil.equivalence.check_implicit`."""
+    return check_implicit(
+        reference,
+        candidate,
+        variables=variables,
+        condition=condition,
+        domains=domains,
+        witnesses=witnesses,
+        strategy=strategy,
+        on_inconclusive=on_inconclusive,
+        timeout_seconds=timeout_seconds,
+        seed=seed,
+        slices_per_variable=slices_per_variable,
+    )
+
+
+@_deprecated("Use plutil.equivalence.grade_implicit() instead.")
+def grade_implicit_equivalence(
+    lens: SympyQuestion,
+    *,
+    condition: sp.Basic | bool = True,
+    domains: VariableDomains | None = None,
+    witnesses: ImplicitWitnesses | None = None,
+    strategy: ImplicitStrategy = "auto",
+    on_inconclusive: InconclusivePolicy = "reject",
+    timeout_seconds: float = 1.0,
+    seed: int | None = None,
+    slices_per_variable: int = 5,
+) -> ImplicitEquivalenceResult | None:
+    """Deprecated alias for :func:`plutil.equivalence.grade_implicit`."""
+    return grade_implicit(
+        lens,
+        condition=condition,
+        domains=domains,
+        witnesses=witnesses,
+        strategy=strategy,
+        on_inconclusive=on_inconclusive,
+        timeout_seconds=timeout_seconds,
+        seed=seed,
+        slices_per_variable=slices_per_variable,
+    )
+
+
+@_deprecated("Use plutil.equivalence.check_with_numeric_fallback() instead.")
+def equal_or_equivalent(
+    a: sp.Expr,
+    b: sp.Expr,
+    *,
+    symbolic_cutoff_secs: float = 2.0,
+    n_checks: int = 10000,
+    a_tol: float = 1e-10,
+    r_tol: float = 1e-5,
+    **variable_domains: rand.sp.Domain,
+) -> bool:
+    """Deprecated alias for :func:`plutil.equivalence.check_with_numeric_fallback`."""
+    return check_with_numeric_fallback(
+        a,
+        b,
+        symbolic_cutoff_secs=symbolic_cutoff_secs,
+        n_checks=n_checks,
+        a_tol=a_tol,
+        r_tol=r_tol,
+        **variable_domains,
+    )
+
+
+@_deprecated("Use plutil.equivalence.check_numeric_then_symbolic() instead.")
+def equivalent_and_equal(
+    a: sp.Expr,
+    b: sp.Expr,
+    *,
+    symbolic_cutoff_secs: float = 2.0,
+    n_checks: int = 10000,
+    a_tol: float = 1e-10,
+    r_tol: float = 1e-5,
+    **variable_domains: rand.sp.Domain,
+) -> bool:
+    """Deprecated alias for :func:`plutil.equivalence.check_numeric_then_symbolic`."""
+    return check_numeric_then_symbolic(
+        a,
+        b,
+        symbolic_cutoff_secs=symbolic_cutoff_secs,
+        n_checks=n_checks,
+        a_tol=a_tol,
+        r_tol=r_tol,
+        **variable_domains,
+    )
+
+
+@_deprecated("Use plutil.equivalence.check_numeric() instead.")
+def equivalent(
+    a: sp.Expr,
+    b: sp.Expr,
+    *,
+    n: int = 10000,
+    a_tol: float = 1e-10,
+    r_tol: float = 1e-5,
+    **variable_domains: rand.sp.Domain,
+) -> bool:
+    """Deprecated alias for :func:`plutil.equivalence.check_numeric`."""
+    return check_numeric(a, b, n=n, a_tol=a_tol, r_tol=r_tol, **variable_domains)
+
+
+_set_alias_target(validate_implicit_polynomial_input, validate_implicit_polynomial)
+_set_alias_target(validate_implicit_expression_input, validate_implicit)
+_set_alias_target(check_implicit_equivalence, check_implicit)
+_set_alias_target(grade_implicit_equivalence, grade_implicit)
+_set_alias_target(equal_or_equivalent, check_with_numeric_fallback)
+_set_alias_target(equivalent_and_equal, check_numeric_then_symbolic)
+_set_alias_target(equivalent, check_numeric)
