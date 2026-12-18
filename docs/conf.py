@@ -1,5 +1,9 @@
 """Sphinx configuration for the plutil documentation."""
 
+from inspect import isfunction
+
+from plutil import vectors
+
 project = "plutil"
 author = "plutil contributors"
 
@@ -32,6 +36,12 @@ napoleon_numpy_docstring = False
 napoleon_use_ivar = True
 
 autosummary_generate = True
+templates_path = ["_templates"]
+autosummary_context = {
+    "vector_functions": [
+        name for name in vectors.__all__ if isfunction(getattr(vectors, name))
+    ],
+}
 autodoc_default_options = {
     "members": True,
     "member-order": "bysource",

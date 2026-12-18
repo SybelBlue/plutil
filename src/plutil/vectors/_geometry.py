@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import count, islice
@@ -45,6 +46,8 @@ type _PlaneForm = Literal["implicit", "equation", "normal"]
 type _PlaneOutput = sp.Expr | sp.Equality | Vector
 type _IntersectionGeometry = Vector | sp.Expr | None
 type _ParameterValues = tuple[sp.Expr | None, sp.Expr | None]
+
+_CARTESIAN_AXIS_NAMES = ("x", "y", "z")
 
 
 @dataclass(frozen=True)
@@ -138,14 +141,16 @@ def _affine_line_parts(
     parametrization: Vector,
     parameter: sp.Symbol,
 ) -> tuple[Vector, Vector] | None:
+    point = tuple(component.subs(parameter, 0) for component in parametrization)
+    direction = tuple(
+        sp.simplify(sp.diff(component, parameter)) for component in parametrization
+    )
+    # A constant derivative alone can miss jumps in a piecewise parametrization.
     if any(
-        not eq(sp.diff(component, parameter, 2), sp.S.Zero)
-        for component in parametrization
+        step.has(parameter) or not eq(component, origin + parameter * step)
+        for component, origin, step in builtins.zip(parametrization, point, direction)
     ):
         return None
-
-    point = tuple(component.subs(parameter, 0) for component in parametrization)
-    direction = tuple(sp.diff(component, parameter) for component in parametrization)
     return point, direction
 
 
@@ -226,8 +231,8 @@ def _coordinate_symbols(
 ) -> tuple[sp.Symbol, ...]:
     if variables is None:
         variables = (
-            ("x", "y", "z")[:dimension]
-            if dimension <= 3
+            _CARTESIAN_AXIS_NAMES[:dimension]
+            if dimension <= len(_CARTESIAN_AXIS_NAMES)
             else tuple(f"x{i}" for i in range(1, dimension + 1))
         )
     normalized: Iterable[Variable] = _normalize_one_or_more(variables)
@@ -242,16 +247,30 @@ def _require_finite_geometry(components: Vector) -> None:
         raise ValueError("geometry must have finite components")
 
 
+def _exact_decimals(expression: sp.Expr) -> sp.Expr:
+    decimals = expression.atoms(sp.Float)
+    if not decimals:
+        return expression
+    # Treat each displayed decimal as an exact coefficient for rank and zero tests.
+    return require_expr(
+        expression.xreplace({value: sp.Rational(str(value)) for value in decimals})
+    )
+
+
+def _geometry_vector(value: Iterable[object]) -> Vector:
+    return tuple(map(_exact_decimals, _sympify_vector(value)))
+
+
 def _read_line(line: LineInput, parameter: Variable | None) -> _Line:
     first, second = line if len(line) == 2 else (None, None)
     if _is_vector_input(first) and _is_vector_input(second):
         if parameter is not None:
             raise ValueError("a point-direction line does not take an input parameter")
-        point, direction = _sympify_vector(first), _sympify_vector(second)
+        point, direction = _geometry_vector(first), _geometry_vector(second)
     else:
         if parameter is None:
             raise ValueError("an affine line requires an input parameter")
-        parametrization = _sympify_vector(line)
+        parametrization = _geometry_vector(line)
         _require_finite_geometry(parametrization)
         parts = _affine_line_parts(parametrization, var_to_symbol(parameter))
         if parts is None:
@@ -268,13 +287,39 @@ def _read_line(line: LineInput, parameter: Variable | None) -> _Line:
     return _Line(point, direction)
 
 
-def _read_plane(plane: _PlaneInput, coordinates: tuple[sp.Symbol, ...]) -> _Plane:
+def _resolve_default_axes(
+    expression: sp.Expr, coordinates: tuple[sp.Symbol, ...]
+) -> tuple[sp.Symbol, ...]:
+    names = {axis.name for axis in coordinates}
+    found: dict[str, sp.Symbol] = {}
+    for symbol in expression.free_symbols:
+        if not isinstance(symbol, sp.Symbol):
+            continue
+        name = symbol.name
+        if name in names:
+            if found.setdefault(name, symbol) != symbol:
+                raise ValueError(
+                    f"multiple plane symbols share the coordinate name {name!r}"
+                )
+        elif name in _CARTESIAN_AXIS_NAMES or re.fullmatch(r"x[1-9][0-9]*", name):
+            raise ValueError(
+                f"plane variable {name!r} is outside the default axes. Pass variables= explicitly."
+            )
+    return tuple(found.get(axis.name, axis) for axis in coordinates)
+
+
+def _read_plane(
+    plane: _PlaneInput, coordinates: tuple[sp.Symbol, ...], *, use_default_axes: bool
+) -> _Plane:
     expression = (
-        require_expr(plane.lhs) - require_expr(plane.rhs)
+        _exact_decimals(require_expr(plane.lhs))
+        - _exact_decimals(require_expr(plane.rhs))
         if isinstance(plane, sp.Equality)
-        else _input_to_expr(plane)
+        else _exact_decimals(_input_to_expr(plane))
     )
     _require_finite_geometry((expression,))
+    if use_default_axes:
+        coordinates = _resolve_default_axes(expression, coordinates)
     try:
         polynomial = sp.Poly(sp.simplify(expression), *coordinates)
     except PolynomialError as exc:
@@ -288,12 +333,24 @@ def _read_plane(plane: _PlaneInput, coordinates: tuple[sp.Symbol, ...]) -> _Plan
 def _linear_solution(
     equations: Vector, variables: tuple[sp.Symbol, ...]
 ) -> Vector | None:
-    solutions = sp.linsolve(tuple(sp.simplify(item) for item in equations), variables)
-    if isinstance(solutions, sp.FiniteSet):
-        solution = next(iter(solutions), None)
-        if isinstance(solution, sp.Tuple):
-            return tuple(require_expr(component) for component in solution)
-    return None
+    coefficients, constants = sp.linear_eq_to_matrix(equations, variables)
+    reduced, pivots = coefficients.row_join(constants).rref(
+        iszerofunc=lambda value: eq(value, sp.S.Zero)
+    )
+    n = len(variables)
+    if n in pivots:
+        return None
+
+    free = tuple(i for i in range(n) if i not in pivots)
+    solution: list[sp.Expr] = list(variables)
+    for row, column in enumerate(pivots):
+        terms = (
+            reduced[row, i] * variables[i]
+            for i in free
+            if not eq(reduced[row, i], sp.S.Zero)
+        )
+        solution[column] = reduced[row, n] - sum(terms, start=sp.S.Zero)
+    return tuple(solution)
 
 
 def _intersect_lines(
@@ -473,19 +530,26 @@ def intersection(
         line = left_operand if isinstance(left_operand, _Line) else right_operand
         dimension = len(line.point) if isinstance(line, _Line) else 3
         axes = _coordinate_symbols(variables, dimension)
+        use_default_axes = variables is None
         if isinstance(left_operand, _Line):
-            surface = _read_plane(cast(_PlaneInput, right_operand), axes)
+            surface = _read_plane(
+                cast(_PlaneInput, right_operand),
+                axes,
+                use_default_axes=use_default_axes,
+            )
             geometry, value = _intersect_line_plane(left_operand, surface)
             if value is not None:
                 values = (value, None)
         elif isinstance(right_operand, _Line):
-            surface = _read_plane(left_operand, axes)
+            surface = _read_plane(left_operand, axes, use_default_axes=use_default_axes)
             geometry, value = _intersect_line_plane(right_operand, surface)
             if value is not None:
                 values = (None, value)
         else:
             geometry = _intersect_planes(
-                _read_plane(left_operand, axes), _read_plane(right_operand, axes), axes
+                _read_plane(left_operand, axes, use_default_axes=use_default_axes),
+                _read_plane(right_operand, axes, use_default_axes=use_default_axes),
+                axes,
             )
 
     if isinstance(geometry, _Line):
@@ -650,19 +714,19 @@ def plane(
         raise ValueError("normal and directions require a point")
 
     if point is not None:
-        anchor = _sympify_vector(point)
+        anchor = _geometry_vector(point)
         if normal is not None and directions is None:
-            perpendicular = _sympify_vector(normal)
+            perpendicular = _geometry_vector(normal)
         elif directions is not None and normal is None:
             perpendicular = _normal_from_directions(
-                tuple(map(_sympify_vector, directions)), len(anchor)
+                tuple(map(_geometry_vector, directions)), len(anchor)
             )
         else:
             raise ValueError("a point requires exactly one of normal or directions")
     elif through is not None:
         if not through:
             raise ValueError("provide n points to define a plane in n dimensions")
-        anchor, *other_points = map(_sympify_vector, through)
+        anchor, *other_points = map(_geometry_vector, through)
         if len(through) != len(anchor) or any(
             len(other) != len(anchor) for other in other_points
         ):
@@ -690,7 +754,12 @@ def plane(
     _require_finite_geometry((*anchor, *perpendicular))
     if _is_zero_vector(perpendicular):
         raise ValueError("inputs do not define a plane with a nonzero normal")
-    if any(component.has(*axes) for component in (*anchor, *perpendicular)):
+    names = {axis.name for axis in axes}
+    if any(
+        isinstance(symbol, sp.Symbol) and symbol.name in names
+        for component in (*anchor, *perpendicular)
+        for symbol in component.free_symbols
+    ):
         raise ValueError("coordinate symbols must be distinct from the plane data")
 
     if form == "normal":

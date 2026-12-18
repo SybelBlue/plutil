@@ -791,6 +791,47 @@ def test_intersection_classifies_parallel_skew_and_contained_inputs() -> None:
     )
 
 
+def test_intersection_uses_trigonometric_identities_during_elimination() -> None:
+    a = sp.Symbol("a")
+    c, s = sp.cos(a), sp.sin(a)
+    first = ((0, 0, 0), (c, s, 1))
+    second = ((1, 0, c), (-s, c, 0))
+    assert vectors.intersection(first, second, details=True) == (
+        vectors.IntersectionResult("point", (c**2, sp.sin(2 * a) / 2, c), (c, s))
+    )
+    assert vectors.intersection(((0, 0), (c, 1 - s)), ((1, 0), (1 + s, c))) is None
+
+    x1, x2, x3, x4 = axes = sp.symbols("x1:5")
+    left = c * x1 + (1 - s) * x2 + x3
+    right = (1 + s) * x1 + c * x2 + x4 - 1
+    u, v = sp.symbols("u v")
+    result = vectors.intersection(left, right, variables=axes, parameter=(u, v))
+    assert isinstance(result, tuple)
+    assert result[1] == u and result[3] == v
+    substitutions = dict(zip(axes, result, strict=True))
+    assert sp.simplify(left.subs(substitutions)) == 0
+    assert sp.simplify(right.subs(substitutions)) == 0
+
+
+def test_geometry_treats_float_components_as_exact_decimals() -> None:
+    x, y, z = sp.symbols("x y z")
+    assert vectors.intersection(((0, 0, 0), (0.1, 0.2, -0.3)), x + y + z - 1) is None
+    lines = (((0, 0, 0), (0.1, 0.2, 0.3)), ((0.3, 0.6, 0.9), (1, 0, 0)))
+    assert vectors.intersection(*lines) == tuple(
+        map(sp.Rational, ("0.3", "0.6", "0.9"))
+    )
+    assert vectors.plane(lines=lines, form="normal") == (
+        0,
+        sp.Rational("0.3"),
+        sp.Rational("-0.2"),
+    )
+    assert vectors.intersection(x + 0.1 * y - 0.1, x + 0.1 * y + 0.2) is None
+    assert vectors.intersection(x + 0.1 * y - 0.1, y - 0.2, variables=(x, y)) == (
+        sp.Rational("0.08"),
+        sp.Rational("0.2"),
+    )
+
+
 def test_intersection_accepts_equalities_serialized_vectors_and_shared_parameter_names() -> (
     None
 ):
@@ -845,6 +886,48 @@ def test_intersection_validates_affine_inputs_and_output_parameter_names() -> No
         vectors.intersection(((0, 0), (1, 0)), z, variables=("x", "y", "z"))
     with pytest.raises(ValueError, match="output parameter names"):
         vectors.intersection(((0, t, 0), (1, 0, 0)), z, parameter=t)
+
+
+def test_geometry_rejects_non_affine_piecewise_parametrizations() -> None:
+    t = sp.Symbol("t")
+    shifted = sp.Piecewise((t, t < 0), (t + 1, True))
+    for component in (sp.sqrt(t**2), shifted):
+        line = (component, t, 0)
+        other = ((-1, 0, 0), (0, 1, 0))
+        assert not same_parametric_line(line, (-1, t, 0), parameter=t)
+        with pytest.raises(ValueError, match="must be affine"):
+            vectors.intersection(line, other, parameters=(t, None))
+        with pytest.raises(ValueError, match="must be affine"):
+            vectors.plane(lines=(line, other), parameters=(t, None))
+
+
+def test_intersection_resolves_and_validates_default_axes_by_name() -> None:
+    x, y, z, x5 = sp.symbols("x y z x5")
+    real_z = sp.Symbol("z", real=True)
+    line = ((0, 0), (1, 1))
+    for left, right in ((line, x + z - 1), (x + real_z - 1, line)):
+        with pytest.raises(ValueError, match="'z' is outside the default axes"):
+            vectors.intersection(left, right)
+    with pytest.raises(ValueError, match="'x5' is outside the default axes"):
+        vectors.intersection(((0, 0, 0, 0), (1, 1, 1, 1)), x5)
+    assert vectors.intersection(line, x + z - 1, variables=(x, y)) == (1 - z, 1 - z)
+    assert vectors.intersection(((0, 0, 1), (0, 0, 1)), real_z) == (0, 0, 0)
+    assert vectors.intersection(real_z, y, parameter="u") == (-sp.Symbol("u"), 0, 0)
+    with pytest.raises(ValueError, match="multiple plane symbols"):
+        vectors.intersection(z + real_z, y)
+
+
+def test_plane_checks_coordinate_names_regardless_of_symbol_assumptions() -> None:
+    real_x = sp.Symbol("x", real=True)
+    with pytest.raises(ValueError, match="coordinate symbols must be distinct"):
+        vectors.plane((real_x, 0, 0), normal=(1, 0, 0))
+    with pytest.raises(ValueError, match="coordinate symbols must be distinct"):
+        vectors.plane((0, 0, 0), normal=(real_x, 0, 0))
+    u, v, w = sp.symbols("u v w")
+    assert (
+        vectors.plane((real_x, 0, 0), normal=(1, 0, 0), variables=(u, v, w))
+        == u - real_x
+    )
 
 
 def test_geometry_can_skip_final_output_simplification() -> None:

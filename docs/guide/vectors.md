@@ -294,13 +294,16 @@ for each plane or point-direction line. `plane(lines=...)` uses the same
 convention. Supply a plane as an expression equal to zero or a SymPy equality.
 For a pair of planes, provide `variables=` if the axes differ from `(x, y, z)`.
 For a line and a plane, the default axes follow the dimension of the line.
+Default axes match symbols by name, including symbols with assumptions. Pass
+`variables=` explicitly to use a default axis name from another dimension as a
+symbolic coefficient.
 
 ```python
 from sympy.abc import s, t
 
 line = (1 + 2 * (s + 1), 2, 3 + (s + 1))
 root = vectors.intersection(line, z, parameters=(s, None), details=True)
-root.geometry    # -> (-5, 2, 0)
+root.geometry  # -> (-5, 2, 0)
 root.parameters  # -> (-4, None)
 trace = vectors.intersection(z, surface, parameter=t)  # -> (7, t, 0)
 ```
@@ -311,6 +314,7 @@ operands. With `details=True`, the result also provides its `kind` (`"point"`,
 `"line"`, `"flat"`, `"plane"`, or `"empty"`) and any unique input parameter
 values. A `"flat"` has two or more free parameters. `parameter=` can name
 them all or supply the first name and let the helper number the rest. Both
-helpers accept `simplify=False` to skip final output simplification. Results
-with symbolic coefficients describe the generic case and may change at special
-values of the symbols.
+helpers accept `simplify=False` to skip final output simplification. They treat
+floating-point components and coefficients as exact rationals using their
+decimal representations. Results with symbolic coefficients describe the generic
+case and may change at special values of the symbols.
