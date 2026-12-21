@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING, Any, Protocol, overload
 
+import prairielearn.sympy_utils as psu
 import sympy as sp
 
 from .common import (
     OneOrMore,
+    ParsableValue,
     PlValue,
     SympyInput,
     Variable,
@@ -513,3 +515,65 @@ def set_group_score(
             or changed
         )
     return changed
+
+
+def award_vector_candidate(
+    lenses: Sequence[BaseQuestion[Any]],
+    candidate: Sequence[ParsableValue],
+    score: float,
+    *,
+    feedback: str | None = None,
+    preserve_higher: bool = True,
+) -> bool:
+    """Award a complete numeric or symbolic vector candidate.
+
+    Every submitted component must match its candidate component. A submission
+    matching the whole canonical vector is left to native grading. Malformed,
+    missing, or format-invalid submissions and dimension mismatches make no
+    score changes. The score is applied through :func:`set_group_score`, which
+    preserves component weights and optionally preserves higher scores.
+    """
+    if not lenses or len(lenses) != len(candidate):
+        return False
+
+    from .defmt import _read_expr
+
+    submitted: list[sp.Expr] = []
+    candidate_values: list[sp.Expr] = []
+    canonical: list[sp.Expr] = []
+    for lens, component in zip(lenses, candidate):
+        value = _read_expr(lens)
+        if value is None:
+            return False
+        try:
+            symbolic_lens = lens.as_sympy_lens(getattr(lens, "variables", ()))
+            expected = symbolic_lens.to_expr(component)
+            correct = symbolic_lens.correct_answer
+        except (
+            psu.BaseSympyError,
+            sp.SympifyError,
+            TypeError,
+            ValueError,
+            SyntaxError,
+            KeyError,
+        ):
+            return False
+        if not isinstance(expected, sp.Expr) or not isinstance(correct, sp.Expr):
+            return False
+        submitted.append(value)
+        candidate_values.append(expected)
+        canonical.append(correct)
+
+    try:
+        if all(eq(value, correct) for value, correct in zip(submitted, canonical)):
+            return False
+        if not all(
+            eq(value, expected) for value, expected in zip(submitted, candidate_values)
+        ):
+            return False
+    except (TypeError, ValueError, ArithmeticError, NotImplementedError):
+        return False
+
+    return set_group_score(
+        lenses, score, feedback=feedback, preserve_higher=preserve_higher
+    )

@@ -206,9 +206,10 @@ are not part of this initial module.
 
 ## `plutil.defmt`
 
-`plutil.defmt` is the opt-in canonical inverse of the numeric formatters. It is
-kept separate so importing `plutil` or `plutil.fmt` does not load its parsing
-expressions and helpers. `defmt.parse` returns the
+`plutil.defmt` provides the opt-in canonical inverse of the numeric formatters
+and guarded PrairieLearn response readers. It is kept separate so importing
+`plutil` or `plutil.fmt` does not load its parsing expressions and helpers. See
+{doc}`grading` for the response readers. `defmt.parse` returns the
 displayed value as a `Decimal` in the formatter's input scale and an immutable,
 inspectable callable that reproduces the presentation:
 

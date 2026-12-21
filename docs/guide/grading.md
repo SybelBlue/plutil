@@ -89,6 +89,77 @@ def grade(data):
     )
 ```
 
+## Guarded response readers and vector candidate credit
+
+The readers in {py:mod}`plutil.defmt` read submitted answers through
+already-constructed lenses. Scalar and numeric vector readers accept `Question`
+or `SympyQuestion`; formula readers use `SympyQuestion`. They return `None` for
+missing, format-invalid, malformed, or rejected values without changing scores.
+`read_finite_real_scalar` accepts optional `positive` and `nonzero` guards;
+`read_finite_real_vector` accepts an optional `nonzero` guard and allows the
+all-zero vector by default. It returns a {py:data}`plutil.vectors.Vector` when
+valid. `read_symbolic_formula` restricts free symbols to an `allowed_symbols`
+collection and can require a nonconstant expression.
+
+`credit.award_vector_candidate(lenses, candidate, score, *, feedback=None,
+preserve_higher=True)` compares every submitted component with the corresponding
+candidate using `plutil.eq`. It leaves native grading alone for a complete
+canonical answer. A distinct complete match receives the requested score via
+`set_group_score`, preserving each component's weight and, by default, any
+equal or higher existing score. It returns whether a component score was
+written. Comparisons are exact; callers supply any question-specific
+restrictions or numeric normalization before invoking the helper.
+
+For numeric follow-through, a later vector can be graded using a valid earlier
+point. Zero is permitted for the point; require a nonzero vector only when the
+question calls for one:
+
+```python
+from plutil import Question, credit, defmt
+
+
+def grade(data):
+    point = [Question(data, name) for name in ("point-x", "point-y")]
+    displacement = [
+        Question(data, name) for name in ("displacement-x", "displacement-y")
+    ]
+    submitted_point = defmt.read_finite_real_vector(point)
+    if submitted_point is not None:
+        candidate = (submitted_point[0] + 1, submitted_point[1] - 2)
+        credit.award_vector_candidate(
+            displacement,
+            candidate,
+            0.7,
+            feedback="Your displacement follows from your point.",
+        )
+```
+
+For symbolic follow-through, validate each earlier formula before constructing
+the candidate:
+
+```python
+import sympy as sp
+
+from plutil import SympyQuestion, credit, defmt
+
+
+def grade(data):
+    t = sp.Symbol("t", real=True)
+    vx = defmt.read_symbolic_formula(
+        SympyQuestion(data, "velocity-x", variables=t), allowed_symbols={t}
+    )
+    vy = defmt.read_symbolic_formula(
+        SympyQuestion(data, "velocity-y", variables=t), allowed_symbols={t}
+    )
+    if vx is not None and vy is not None:
+        position = [
+            SympyQuestion(data, name, variables=t)
+            for name in ("position-x", "position-y")
+        ]
+        candidate = (sp.integrate(vx, t), sp.integrate(vy, t))
+        credit.award_vector_candidate(position, candidate, 0.75)
+```
+
 ## `MultipleChoiceQuestion`
 
 `MultipleChoiceQuestion` extends the standard `BaseQuestion[str]` lens for

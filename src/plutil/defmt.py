@@ -1,7 +1,8 @@
 """Recover values and reusable format specifications from formatted output.
 
 :func:`parse` inverts the numeric display formatters, and :func:`json` inverts
-:func:`plutil.fmt.json`.
+:func:`plutil.fmt.json`. Guarded answer readers convert PrairieLearn lens
+submissions to scalar, formula, and vector values.
 """
 
 from __future__ import annotations
@@ -9,10 +10,11 @@ from __future__ import annotations
 import math
 import re
 import types
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import MISSING, dataclass, fields, is_dataclass
 from decimal import Decimal
 from typing import (
+    TYPE_CHECKING,
     Annotated,
     Any,
     Final,
@@ -28,9 +30,15 @@ from typing import (
 )
 
 import prairielearn as pl
+import prairielearn.sympy_utils as psu
+import sympy as sp
 
 from . import fmt
+from .assumptions import is_finite_real_number
 from .fmt import (
+    _COMPACT_SUFFIXES,
+    _CURRENCIES,
+    _SI_PREFIX_POWERS,
     CompactDisplay,
     CurrencyCode,
     CurrencyDisplay,
@@ -41,19 +49,20 @@ from .fmt import (
     Notation,
     NumberInput,
     RoundingMode,
-    SIPrefix,
     SignDisplay,
+    SIPrefix,
     UncertaintyStyle,
-    _COMPACT_SUFFIXES,
-    _CURRENCIES,
-    _SI_PREFIX_POWERS,
     _currency_symbol_latex,
     _json_path_key,
     _mathrm,
     _scale10,
 )
+from .vectors import Vector, vec
 
 type FormatKind = Literal["number", "currency", "quantity"]
+
+if TYPE_CHECKING:
+    from .lenses import BaseQuestion, SympyQuestion
 
 __all__: Final[tuple[str, ...]] = (
     "CurrencyFormat",
@@ -63,7 +72,88 @@ __all__: Final[tuple[str, ...]] = (
     "QuantityFormat",
     "json",
     "parse",
+    "read_finite_real_scalar",
+    "read_finite_real_vector",
+    "read_symbolic_formula",
 )
+
+
+def _read_expr(lens: BaseQuestion[Any]) -> sp.Expr | None:
+    """Read an expression without changing the answer or its score."""
+    if lens.format_error is not None:
+        return None
+    try:
+        symbolic_lens = lens.as_sympy_lens(getattr(lens, "variables", ()))
+        value = symbolic_lens.submitted_answer
+    except (
+        psu.BaseSympyError,
+        sp.SympifyError,
+        TypeError,
+        ValueError,
+        SyntaxError,
+        KeyError,
+    ):
+        return None
+    if not isinstance(value, sp.Expr):
+        return None
+    if value.is_real is False or value.is_finite is False:
+        return None
+    if value.has(sp.I, sp.nan, sp.zoo, sp.oo, -sp.oo):
+        return None
+    return value
+
+
+def read_finite_real_scalar(
+    lens: BaseQuestion[Any], *, positive: bool = False, nonzero: bool = False
+) -> sp.Expr | None:
+    """Read a closed finite real number, optionally requiring a sign guard."""
+    value = _read_expr(lens)
+    if not is_finite_real_number(value):
+        return None
+    if positive and value.is_positive is not True:
+        return None
+    if nonzero and value.is_zero is not False:
+        return None
+    return value
+
+
+def read_symbolic_formula(
+    lens: SympyQuestion,
+    *,
+    allowed_symbols: Collection[sp.Symbol],
+    nonconstant: bool = False,
+) -> sp.Expr | None:
+    """Read a formula using only the supplied free symbols.
+
+    Variable-dependent formulas need not be provably real or finite for every
+    substitution. Explicitly non-real and non-finite values are rejected.
+    """
+    value = _read_expr(lens)
+    if value is None or not value.free_symbols <= set(allowed_symbols):
+        return None
+    if nonconstant and not value.free_symbols:
+        return None
+    return value
+
+
+def read_finite_real_vector(
+    lenses: Sequence[BaseQuestion[Any]], *, nonzero: bool = False
+) -> Vector | None:
+    """Read a nonempty vector of finite real numbers.
+
+    The all-zero vector is accepted unless ``nonzero`` is true.
+    """
+    if not lenses:
+        return None
+    components: list[sp.Expr] = []
+    for lens in lenses:
+        value = read_finite_real_scalar(lens)
+        if value is None:
+            return None
+        components.append(value)
+    if nonzero and not any(value.is_zero is False for value in components):
+        return None
+    return vec(components)
 
 
 @dataclass(frozen=True, slots=True)
