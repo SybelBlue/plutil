@@ -443,11 +443,11 @@ def curl(
     vector = _sympify_vector(field)
     if len(vector) != 3:
         raise ValueError("curl requires a three-dimensional vector field")
-    x, y, z = _field_axes(vector, variables)
+    jacobian = sp.Matrix(vector).jacobian(_field_axes(vector, variables))
     return (
-        require_expr(sp.diff(vector[2], y) - sp.diff(vector[1], z)),
-        require_expr(sp.diff(vector[0], z) - sp.diff(vector[2], x)),
-        require_expr(sp.diff(vector[1], x) - sp.diff(vector[0], y)),
+        require_expr(jacobian[2, 1] - jacobian[1, 2]),
+        require_expr(jacobian[0, 2] - jacobian[2, 0]),
+        require_expr(jacobian[1, 0] - jacobian[0, 1]),
     )
 
 
@@ -466,10 +466,8 @@ def divergence(
     vector = _sympify_vector(field)
     if len(vector) != 3:
         raise ValueError("divergence requires a three-dimensional vector field")
-    x, y, z = _field_axes(vector, variables)
-    return require_expr(
-        sp.diff(vector[0], x) + sp.diff(vector[1], y) + sp.diff(vector[2], z)
-    )
+    jacobian = sp.Matrix(vector).jacobian(_field_axes(vector, variables))
+    return require_expr(jacobian.trace())
 
 
 def perp(v: VectorInput) -> Vector:
