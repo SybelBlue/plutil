@@ -96,6 +96,29 @@ vectors.dot((1, x), (x, 2))  # -> 3*x
 vectors.cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
 ```
 
+## Vector fields in three dimensions
+
+`curl(field)` returns a three-component tuple and `divergence(field)` returns a
+SymPy expression. Both require exactly three field components, ordered by the
+coordinate axes. The axes default to `(x, y, z)`; pass `variables=(u, v, w)`
+to choose another ordered set of three distinct axes. Names are matched to
+symbols in the field, including symbols with assumptions. Other symbols act
+as constant parameters.
+
+```python
+from plutil import vectors
+from sympy.abc import x, y, z
+
+field = (x*y, y*z, z*x)
+vectors.curl(field)  # -> (-y, -z, -x)
+vectors.divergence(field)  # -> x + y + z
+vectors.curl((-y, x, 0))  # -> (0, 0, 2)
+```
+
+Field components accept the same symbolic inputs as other vector helpers.
+Wrong field dimensions, wrong or repeated coordinate names, and multiple
+symbols sharing a coordinate name raise `ValueError`.
+
 `is_zero(vector)` checks that a nonempty vector has all-zero components.
 `are_parallel(left, right, *vectors)` and `are_orthogonal(left, right, *vectors)`
 check the relationship between every pair of vectors. Both require at least

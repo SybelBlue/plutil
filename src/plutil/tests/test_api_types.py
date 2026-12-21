@@ -31,7 +31,9 @@ from plutil import (
     are_parallel,
     basis,
     cross,
+    curl,
     defmt,
+    divergence,
     domain,
     dot,
     equivalence,
@@ -293,6 +295,8 @@ def test_vector_products_return_symbolic_values() -> None:
         cross((1, 0, 0), (0, 1, 0)),
         tuple[sympy.Expr, sympy.Expr, sympy.Expr],
     )
+    assert_type(curl((x, 0, 0)), tuple[sympy.Expr, sympy.Expr, sympy.Expr])
+    assert_type(divergence((x, 0, 0)), sympy.Expr)
     assert_type(normal(x**2, at=(2,)), tuple[sympy.Expr, ...])
 
 

@@ -12,7 +12,16 @@ from typing import Literal, TypeIs, cast, overload
 import prairielearn as pl
 import sympy as sp
 
-from ..common import ExprInput, ExprLike, _finish, _input_to_expr, eq, require_expr
+from ..common import (
+    ExprInput,
+    ExprLike,
+    Variable,
+    _finish,
+    _input_to_expr,
+    eq,
+    require_expr,
+    var_to_symbol,
+)
 
 type Vector = tuple[sp.Expr, ...]
 type VectorLike = Sequence[ExprLike] | sp.Tuple
@@ -385,6 +394,82 @@ def cross(
     if len(left_vector) != 3 or len(right_vector) != 3:
         raise ValueError("cross product requires two three-dimensional vectors")
     return _cross_product(left_vector, right_vector)
+
+
+def _field_axes(
+    field: Vector, variables: Sequence[Variable] | None
+) -> tuple[sp.Symbol, sp.Symbol, sp.Symbol]:
+    if variables is None:
+        variables = ("x", "y", "z")
+    if isinstance(variables, (str, bytes)) or len(variables) != 3:
+        raise ValueError("variables must contain three distinct coordinate names")
+    if any(not isinstance(variable, (str, sp.Symbol)) for variable in variables):
+        raise TypeError("coordinate variables must be names or SymPy symbols")
+
+    axes = tuple(map(var_to_symbol, variables))
+    names = {axis.name for axis in axes}
+    if len(names) != 3:
+        raise ValueError("variables must contain three distinct coordinate names")
+
+    found: dict[str, sp.Symbol] = {}
+    for component in field:
+        for symbol in component.free_symbols:
+            if not isinstance(symbol, sp.Symbol):
+                continue
+            if symbol.name in names and found.setdefault(symbol.name, symbol) != symbol:
+                raise ValueError(
+                    f"multiple field symbols share coordinate name {symbol.name!r}"
+                )
+    return cast(
+        tuple[sp.Symbol, sp.Symbol, sp.Symbol],
+        tuple(found.get(axis.name, axis) for axis in axes),
+    )
+
+
+def curl(
+    field: VectorInput, *, variables: Sequence[Variable] | None = None
+) -> tuple[sp.Expr, sp.Expr, sp.Expr]:
+    """Return the curl of a three-component vector field.
+
+    Coordinates default to ``(x, y, z)``. Pass three ordered names or SymPy
+    symbols in ``variables`` to use other axes. Symbols in the field are
+    matched by name, preserving their assumptions; other symbols are treated
+    as constant parameters.
+
+    Raises:
+        ValueError: If the field or coordinate list is not three-dimensional,
+            coordinate names repeat, or a coordinate name is ambiguous.
+    """
+    vector = _sympify_vector(field)
+    if len(vector) != 3:
+        raise ValueError("curl requires a three-dimensional vector field")
+    x, y, z = _field_axes(vector, variables)
+    return (
+        require_expr(sp.diff(vector[2], y) - sp.diff(vector[1], z)),
+        require_expr(sp.diff(vector[0], z) - sp.diff(vector[2], x)),
+        require_expr(sp.diff(vector[1], x) - sp.diff(vector[0], y)),
+    )
+
+
+def divergence(
+    field: VectorInput, *, variables: Sequence[Variable] | None = None
+) -> sp.Expr:
+    """Return the divergence of a three-component vector field.
+
+    Coordinates follow the same ordering and name matching rules as
+    :func:`curl`. Symbols outside the chosen axes are constant parameters.
+
+    Raises:
+        ValueError: If the field or coordinate list is not three-dimensional,
+            coordinate names repeat, or a coordinate name is ambiguous.
+    """
+    vector = _sympify_vector(field)
+    if len(vector) != 3:
+        raise ValueError("divergence requires a three-dimensional vector field")
+    x, y, z = _field_axes(vector, variables)
+    return require_expr(
+        sp.diff(vector[0], x) + sp.diff(vector[1], y) + sp.diff(vector[2], z)
+    )
 
 
 def perp(v: VectorInput) -> Vector:

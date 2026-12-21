@@ -12,6 +12,8 @@ from plutil.vectors import (
     basis,
     cross,
     crosshat,
+    curl,
+    divergence,
     dot,
     hat,
     is_perp,
@@ -415,6 +417,71 @@ def test_cross_product_requires_three_dimensions(left, right) -> None:
         match="cross product requires two three-dimensional vectors",
     ):
         cross(left, right)
+
+
+def test_curl_and_divergence_of_three_component_field() -> None:
+    x, y, z = sp.symbols("x y z")
+    field = (x * y, y * z, z * x)
+
+    assert curl(field) == (-y, -z, -x)
+    assert divergence(field) == x + y + z
+    assert curl((-y, x, 0)) == (0, 0, 2)
+    assert divergence((-y, x, 0)) == 0
+    assert curl((1, 2, 3)) == (0, 0, 0)
+    assert divergence((1, 2, 3)) == 0
+
+
+def test_curl_and_divergence_use_custom_axes_and_constant_parameters() -> None:
+    u, v, w, a = sp.symbols("u v w a")
+    field = (a * u * v, v * w, w * u)
+
+    assert curl(field, variables=(u, v, w)) == (-v, -w, -a * u)
+    assert divergence(field, variables=("u", "v", "w")) == a * v + w + u
+
+
+def test_curl_and_divergence_preserve_field_symbol_assumptions() -> None:
+    x = sp.Symbol("x", real=True)
+    y = sp.Symbol("y", positive=True)
+    field = (x * y, y, x)
+
+    assert curl(field) == (0, -1, -x)
+    assert divergence(field) == y + 1
+
+
+def test_curl_and_divergence_accept_serialized_components() -> None:
+    x, y, z = sp.symbols("x y z")
+    field = tuple(pl.sympy_to_json(component) for component in (x * y, y * z, z * x))
+
+    assert curl(field) == (-y, -z, -x)
+    assert divergence(field) == x + y + z
+
+
+@pytest.mark.parametrize("field", [(), (1, 2), (1, 2, 3, 4)])
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_require_three_components(field, operation) -> None:
+    with pytest.raises(ValueError, match="three-dimensional vector field"):
+        operation(field)
+
+
+@pytest.mark.parametrize(
+    "variables", [("x", "y"), ("x", "y", "z", "w"), ("x", "x", "z"), "xyz"]
+)
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_require_three_distinct_axes(
+    variables, operation
+) -> None:
+    with pytest.raises(ValueError, match="three distinct coordinate names"):
+        operation((1, 2, 3), variables=variables)
+
+
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_reject_ambiguous_coordinate_symbols(operation) -> None:
+    x = sp.Symbol("x")
+    real_x = sp.Symbol("x", real=True)
+    with pytest.raises(
+        ValueError, match="multiple field symbols share coordinate name"
+    ):
+        operation((x + real_x, 0, 0))
 
 
 @pytest.mark.parametrize(
