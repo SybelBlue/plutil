@@ -536,13 +536,13 @@ def award_vector_candidate(
     if not lenses or len(lenses) != len(candidate):
         return False
 
-    from .defmt import _read_expr
+    from .defmt import _submitted_expr
 
     submitted: list[sp.Expr] = []
     candidate_values: list[sp.Expr] = []
     canonical: list[sp.Expr] = []
     for lens, component in zip(lenses, candidate):
-        value = _read_expr(lens)
+        value = _submitted_expr(lens)
         if value is None:
             return False
         try:

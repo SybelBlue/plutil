@@ -95,10 +95,10 @@ The readers in {py:mod}`plutil.defmt` read submitted answers through
 already-constructed lenses. Scalar and numeric vector readers accept `Question`
 or `SympyQuestion`; formula readers use `SympyQuestion`. They return `None` for
 missing, format-invalid, malformed, or rejected values without changing scores.
-`read_finite_real_scalar` accepts optional `positive` and `nonzero` guards;
-`read_finite_real_vector` accepts an optional `nonzero` guard and allows the
+`finite_real_scalar` accepts optional `positive` and `nonzero` guards;
+`finite_real_vector` accepts an optional `nonzero` guard and allows the
 all-zero vector by default. It returns a {py:data}`plutil.vectors.Vector` when
-valid. `read_symbolic_formula` restricts free symbols to an `allowed_symbols`
+valid. `symbolic_formula` restricts free symbols to an `allowed_symbols`
 collection and can require a nonconstant expression.
 
 `credit.award_vector_candidate(lenses, candidate, score, *, feedback=None,
@@ -123,7 +123,7 @@ def grade(data):
     displacement = [
         Question(data, name) for name in ("displacement-x", "displacement-y")
     ]
-    submitted_point = defmt.read_finite_real_vector(point)
+    submitted_point = defmt.finite_real_vector(point)
     if submitted_point is not None:
         candidate = (submitted_point[0] + 1, submitted_point[1] - 2)
         credit.award_vector_candidate(
@@ -145,10 +145,10 @@ from plutil import SympyQuestion, credit, defmt
 
 def grade(data):
     t = sp.Symbol("t", real=True)
-    vx = defmt.read_symbolic_formula(
+    vx = defmt.symbolic_formula(
         SympyQuestion(data, "velocity-x", variables=t), allowed_symbols={t}
     )
-    vy = defmt.read_symbolic_formula(
+    vy = defmt.symbolic_formula(
         SympyQuestion(data, "velocity-y", variables=t), allowed_symbols={t}
     )
     if vx is not None and vy is not None:

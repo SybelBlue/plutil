@@ -70,15 +70,15 @@ __all__: Final[tuple[str, ...]] = (
     "FormatSpec",
     "NumberFormat",
     "QuantityFormat",
+    "finite_real_scalar",
+    "finite_real_vector",
     "json",
     "parse",
-    "read_finite_real_scalar",
-    "read_finite_real_vector",
-    "read_symbolic_formula",
+    "symbolic_formula",
 )
 
 
-def _read_expr(lens: BaseQuestion[Any]) -> sp.Expr | None:
+def _submitted_expr(lens: BaseQuestion[Any]) -> sp.Expr | None:
     """Read an expression without changing the answer or its score."""
     if lens.format_error is not None:
         return None
@@ -103,11 +103,11 @@ def _read_expr(lens: BaseQuestion[Any]) -> sp.Expr | None:
     return value
 
 
-def read_finite_real_scalar(
+def finite_real_scalar(
     lens: BaseQuestion[Any], *, positive: bool = False, nonzero: bool = False
 ) -> sp.Expr | None:
     """Read a closed finite real number, optionally requiring a sign guard."""
-    value = _read_expr(lens)
+    value = _submitted_expr(lens)
     if not is_finite_real_number(value):
         return None
     if positive and value.is_positive is not True:
@@ -117,7 +117,7 @@ def read_finite_real_scalar(
     return value
 
 
-def read_symbolic_formula(
+def symbolic_formula(
     lens: SympyQuestion,
     *,
     allowed_symbols: Collection[sp.Symbol],
@@ -128,7 +128,7 @@ def read_symbolic_formula(
     Variable-dependent formulas need not be provably real or finite for every
     substitution. Explicitly non-real and non-finite values are rejected.
     """
-    value = _read_expr(lens)
+    value = _submitted_expr(lens)
     if value is None or not value.free_symbols <= set(allowed_symbols):
         return None
     if nonconstant and not value.free_symbols:
@@ -136,7 +136,7 @@ def read_symbolic_formula(
     return value
 
 
-def read_finite_real_vector(
+def finite_real_vector(
     lenses: Sequence[BaseQuestion[Any]], *, nonzero: bool = False
 ) -> Vector | None:
     """Read a nonempty vector of finite real numbers.
@@ -147,7 +147,7 @@ def read_finite_real_vector(
         return None
     components: list[sp.Expr] = []
     for lens in lenses:
-        value = read_finite_real_scalar(lens)
+        value = finite_real_scalar(lens)
         if value is None:
             return None
         components.append(value)
