@@ -38,6 +38,7 @@ from sympy.polys.polyerrors import (
 
 from . import rand
 from ._compat import _set_alias_target
+from .assumptions import is_finite_real_number
 from .common import (
     ExprInput,
     OneOrMore,
@@ -45,6 +46,7 @@ from .common import (
     _input_to_expr,
     _normalize_one_or_more,
     eq,
+    require_expr,
     var_to_symbol,
 )
 from .lenses import SympyQuestion
@@ -626,6 +628,82 @@ def _polynomial(
             f"coefficient numerators and denominators must fit in {max_coefficient_bits} bits"
         )
     return poly
+
+
+def same_polynomial_up_to_scale(
+    reference: sp.Expr,
+    candidate: sp.Expr,
+    *,
+    variables: OneOrMore[Variable],
+) -> bool:
+    """Compare nonzero polynomial residuals up to a finite real scalar.
+
+    Both inputs must already be SymPy expressions. Their declared variables
+    are matched by name, and every coefficient must be an exact, finite real
+    SymPy constant. In particular, ``Float`` coefficients are rejected. An
+    empty variable declaration supports nonzero constant residuals only.
+
+    This checks scalar multiples, not equality of zero sets: ``x`` and
+    ``x**3`` are different here. Symbolic equality must be established for
+    every coefficient; an unproved equality returns ``False``. Invalid
+    residuals return ``False``. Duplicate or noncommutative variables raise
+    ``ValueError``; other variable types raise ``TypeError``.
+    """
+    symbols: list[sp.Symbol] = []
+    for variable in _normalize_one_or_more(variables):
+        if not isinstance(variable, (str, sp.Symbol)):
+            raise TypeError("variables must be names or SymPy symbols")
+        symbol = var_to_symbol(variable)
+        if symbol.is_commutative is not True or any(
+            previous.name == symbol.name for previous in symbols
+        ):
+            raise ValueError("variables must be distinct commutative symbols")
+        symbols.append(symbol)
+
+    declared = tuple(symbols)
+    names = {symbol.name for symbol in declared}
+
+    def coefficients(value: sp.Expr) -> dict[tuple[int, ...], sp.Expr] | None:
+        if not isinstance(value, sp.Expr):
+            return None
+        value_symbols = tuple(
+            symbol for symbol in value.free_symbols if isinstance(symbol, sp.Symbol)
+        )
+        if (
+            len(value_symbols) != len(value.free_symbols)
+            or len({symbol.name for symbol in value_symbols}) != len(value_symbols)
+            or any(symbol.name not in names for symbol in value_symbols)
+        ):
+            return None
+        aligned = _align_symbols_by_name(value, declared)
+        if aligned.has(sp.Float) or aligned.is_polynomial(*declared) is not True:
+            return None
+        try:
+            terms = sp.Poly(aligned, *declared).terms() if declared else [((), aligned)]
+        except (CoercionFailed, PolynomialError, TypeError, ValueError):
+            return None
+
+        result: dict[tuple[int, ...], sp.Expr] = {}
+        for monomial, coefficient in terms:
+            simplified = require_expr(sp.simplify(coefficient))
+            if simplified.has(sp.Float) or not is_finite_real_number(simplified):
+                return None
+            if simplified.is_zero is True:
+                continue
+            if simplified.is_zero is not False:
+                return None
+            result[monomial] = simplified
+        return result or None
+
+    left = coefficients(reference)
+    right = coefficients(candidate)
+    if left is None or right is None or left.keys() != right.keys():
+        return False
+    pivot = next(iter(left))
+    return all(
+        eq(left[monomial] * right[pivot], right[monomial] * left[pivot])
+        for monomial in left
+    )
 
 
 def _rational_polynomials(
