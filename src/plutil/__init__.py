@@ -91,6 +91,7 @@ from .vectors import (
     cross,
     dot,
     hat,
+    hatnorm,
     normal,
     vec,
 )
@@ -181,6 +182,7 @@ __all__: Final[tuple[str, ...]] = (
     "grade_implicit_equivalence",
     "grade_sympy_set",
     "hat",
+    "hatnorm",
     "hypot",
     "is_finite_integer",
     "is_finite_real_number",

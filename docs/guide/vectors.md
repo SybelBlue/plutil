@@ -217,6 +217,15 @@ vectors.hat((3, 4))  # -> (3/5, 4/5)
 vectors.hat((0, 0))  # -> (0, 0)
 ```
 
+Use {py:func}`~plutil.vectors.hatnorm` to get both parts at once. It
+returns the hat vector first and its Euclidean norm second. A zero vector
+returns a zero direction and a zero norm.
+
+```python
+vectors.hatnorm((3, 4))  # -> ((3/5, 4/5), 5)
+vectors.hatnorm((0, 0))  # -> ((0, 0), 0)
+```
+
 {py:func}`~plutil.vectors.perphat` applies {py:func}`~plutil.vectors.hat` to
 the result of {py:func}`~plutil.vectors.perp` to produce a unit vector
 perpendicular to the input. {py:func}`~plutil.vectors.crosshat` applies
