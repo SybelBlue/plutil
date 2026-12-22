@@ -31,9 +31,7 @@ from plutil import (
     are_parallel,
     basis,
     cross,
-    curl,
     defmt,
-    divergence,
     domain,
     dot,
     equivalence,
@@ -68,7 +66,7 @@ from plutil.common import (
     str_to_sympy,
 )
 from plutil.functions import eval_at, eval_at_, evalf_at, evalf_at_, finite_at
-from plutil.vectors import curvature, is_zero, same_parametric_line
+from plutil.vectors import curl, curvature, divergence, is_zero, same_parametric_line
 
 
 def test_curvature_overloads_return_a_vector_or_none() -> None:
