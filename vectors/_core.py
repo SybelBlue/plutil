@@ -547,7 +547,7 @@ def curvature(
     at: ExprInput | None = None,
     simplify: bool = True,
     **point: ExprInput,
-) -> Vector | None: ...
+) -> Vector: ...
 @overload
 def curvature(
     *,
@@ -557,7 +557,7 @@ def curvature(
     at: ExprInput | None = None,
     simplify: bool = True,
     **point: ExprInput,
-) -> Vector | None: ...
+) -> Vector: ...
 def curvature(
     curve: VectorInput | None = None,
     *,
@@ -566,8 +566,8 @@ def curvature(
     at: ExprInput | None = None,
     simplify: bool = True,
     **point: ExprInput,
-) -> Vector | None:
-    """Return the curvature vector of a parametric curve, if defined.
+) -> Vector:
+    """Return the curvature vector of a parametric curve.
 
     For a real curve ``r``, compute ``dT/ds`` in any positive dimension,
     where ``T`` is the unit tangent and ``s`` is arc length. Equivalently,
@@ -576,17 +576,30 @@ def curvature(
     parameter from the sole free symbol of the chosen input, name it with
     ``parameter``, or bind it to a value with a keyword such as ``t=0``.
     ``parameter=t, at=0`` also evaluates at a value. Other free symbols act
-    as constants. Return ``None`` when the velocity has zero squared length
-    or a derivative is non-finite at the evaluation point. Set
-    ``simplify=False`` to preserve the unsimplified formula.
+    as constants. Set ``simplify=False`` to preserve the unsimplified formula.
 
     Raises:
         TypeError: If both ``curve`` and ``dr`` are given, neither is given,
             a keyword binding is combined with ``parameter`` or ``at``, or
             more than one parameter is bound.
-        ValueError: If the chosen vector is empty or its parameter cannot be
-            inferred unambiguously.
+        ValueError: If the chosen vector is empty, its parameter cannot be
+            inferred unambiguously, its velocity has zero squared length, or
+            a derivative is non-finite at the evaluation point.
     """
+    return _curvature(
+        curve, dr=dr, parameter=parameter, at=at, simplify=simplify, **point
+    )
+
+
+def _curvature(
+    curve: VectorInput | None = None,
+    *,
+    dr: VectorInput | None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> Vector:
     if curve is None:
         if dr is None:
             raise TypeError("Pass exactly one of `curve` or `dr`")
@@ -649,11 +662,14 @@ def curvature(
             component.has(sp.nan, sp.oo, -sp.oo, sp.zoo)
             for component in (*velocity, *acceleration)
         ):
-            return None
+            raise ValueError(
+                "curvature is undefined because velocity or acceleration is "
+                f"non-finite at {variable}={value}"
+            )
 
     speed_squared = _dot_product(velocity, velocity)
     if eq(speed_squared, sp.S.Zero):
-        return None
+        raise ValueError("curvature is undefined when velocity has zero squared length")
     tangent_acceleration = _dot_product(velocity, acceleration)
     return tuple(
         _finish(
@@ -662,6 +678,46 @@ def curvature(
         )
         for first, second in builtins.zip(velocity, acceleration)
     )
+
+
+@overload
+def kappa(
+    curve: VectorInput,
+    *,
+    dr: None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> sp.Expr: ...
+@overload
+def kappa(
+    *,
+    dr: VectorInput,
+    curve: None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> sp.Expr: ...
+def kappa(
+    curve: VectorInput | None = None,
+    *,
+    dr: VectorInput | None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> sp.Expr:
+    """Return the Euclidean norm of the curvature vector.
+
+    Accept the same curve, first derivative, parameter, and point arguments as
+    :func:`curvature`. Undefined curvature raises the same ``ValueError``.
+    """
+    curvature_vector = _curvature(
+        curve, dr=dr, parameter=parameter, at=at, simplify=simplify, **point
+    )
+    return norm(curvature_vector, evaluate=simplify)
 
 
 def is_zero(vector: VectorInput) -> bool:
