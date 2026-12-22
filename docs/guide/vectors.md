@@ -130,6 +130,26 @@ vectors.is_perp((3, 4), (-4, 3))  # -> True
 vectors.are_parallel((0, 0), (1, 2))  # -> False
 ```
 
+`orthogonalize(*vecs)` applies Gram–Schmidt in input order and returns a tuple
+of nonzero, linearly independent vectors. The vectors are orthogonal under the
+same bilinear dot product as `are_orthogonal`; their lengths are not normalized.
+Zero and dependent inputs are omitted. No inputs return `()`. Empty vectors,
+unequal dimensions, and nonzero vectors with zero self-dot product raise
+`ValueError`.
+
+```python
+vectors.orthogonalize((1, 1), (2, 2), (0, 1))
+# -> ((1, 1), (-1/2, 1/2))
+```
+
+`orthonormalize(*vecs)` applies `hat` to each vector from `orthogonalize`,
+returning unit vectors with the same zero, dependence, and error behavior.
+
+```python
+vectors.orthonormalize((3, 0), (6, 0), (3, 4))
+# -> ((1, 0), (0, 1))
+```
+
 ## Vector fields in three dimensions
 
 `curl(field)` returns a three-component tuple and `divergence(field)` returns a

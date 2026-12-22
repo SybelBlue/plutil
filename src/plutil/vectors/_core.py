@@ -228,9 +228,21 @@ def div(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Ve
 def _is_zero_vector(
     vector: Vector,
     *,
-    compare: _ExpressionComparison = eq,
+    compare: _ExpressionComparison | None = None,
 ) -> bool:
+    """Use fast zero facts by default; pass a comparator for other semantics."""
+    if compare is None:
+        return (
+            bool(vector)
+            and not any(component.is_zero is False for component in vector)
+            and all(_is_zero_expr(component) for component in vector)
+        )
     return bool(vector) and all(compare(component, sp.S.Zero) for component in vector)
+
+
+def _is_zero_expr(expression: sp.Expr) -> bool:
+    is_zero = expression.is_zero
+    return is_zero if is_zero is not None else eq(expression, sp.S.Zero)
 
 
 def _same_nonzero_dimension(
@@ -276,7 +288,7 @@ def _projection_products(v: Vector, onto: Vector) -> tuple[sp.Expr, sp.Expr]:
     if not _same_nonzero_dimension(v, onto):
         raise ValueError("projection requires nonempty vectors of equal dimension")
     squared_length = _dot_product(onto, onto)
-    if eq(squared_length, sp.S.Zero):
+    if _is_zero_expr(squared_length):
         raise ValueError(
             "projection direction must have a nonzero dot product with itself"
         )
@@ -727,7 +739,7 @@ def is_zero(vector: VectorInput) -> bool:
     An empty component sequence is not considered a vector and returns
     ``False``.
     """
-    return _is_zero_vector(_sympify_vector(vector))
+    return _is_zero_vector(_sympify_vector(vector), compare=eq)
 
 
 def _have_valid_directions(vectors: tuple[Vector, ...]) -> bool:
@@ -735,13 +747,13 @@ def _have_valid_directions(vectors: tuple[Vector, ...]) -> bool:
     return (
         dimension > 0
         and all(len(vector) == dimension for vector in vectors)
-        and not any(_is_zero_vector(vector) for vector in vectors)
+        and not any(_is_zero_vector(vector, compare=eq) for vector in vectors)
     )
 
 
 def _parallel_directions(left: Vector, right: Vector) -> bool:
     if len(left) == 3:
-        return _is_zero_vector(_cross_product(left, right))
+        return _is_zero_vector(_cross_product(left, right), compare=eq)
     return all(
         eq(left[i] * right[j], left[j] * right[i])
         for i in range(len(left))
@@ -784,6 +796,41 @@ def are_orthogonal(
     )
 
 
+def orthogonalize(*vecs: VectorInput) -> tuple[Vector, ...]:
+    """Return a non-normalized orthogonal basis for the supplied vectors.
+
+    Use the bilinear dot product of :func:`dot`, preserving input order while
+    omitting zero and linearly dependent vectors. No inputs return ``()``.
+
+    Raises:
+        ValueError: If a vector is empty, dimensions differ, or a nonzero
+            direction has a zero dot product with itself.
+    """
+    if not vecs:
+        return ()
+
+    directions = tuple(_sympify_vector(vector) for vector in vecs)
+    dimension = len(directions[0])
+    if not dimension or any(len(vector) != dimension for vector in directions):
+        raise ValueError(
+            "orthogonalization requires nonempty vectors of equal dimension"
+        )
+
+    result: list[Vector] = []
+    for direction in directions:
+        if _is_zero_vector(direction):
+            continue
+        remainder = direction
+        for prior in result:
+            remainder = reject(remainder, prior)
+        if _is_zero_vector(remainder):
+            continue
+        if _is_zero_expr(_dot_product(remainder, remainder)):
+            raise ValueError("orthogonalization requires nonzero self-dot products")
+        result.append(remainder)
+    return tuple(result)
+
+
 @wraps(are_orthogonal)
 def is_perp(
     left: VectorInput,
@@ -803,7 +850,7 @@ def hat(v: VectorInput) -> Vector:
         ValueError: If ``v`` is empty.
     """
     vector = _sympify_vector(v)
-    if _is_zero_vector(vector):
+    if _is_zero_vector(vector, compare=eq):
         return vector
     magnitude = sp.sqrt(dot(vector, vector))
     return tuple(component / magnitude for component in vector)
@@ -817,6 +864,11 @@ def hatnorm(v: VectorInput) -> tuple[Vector, sp.Expr]:
     """
     vector = _sympify_vector(v)
     return hat(vector), norm(vector)
+
+
+def orthonormalize(*vecs: VectorInput) -> tuple[Vector, ...]:
+    """Apply :func:`hat` to each vector returned by :func:`orthogonalize`."""
+    return tuple(hat(vector) for vector in orthogonalize(*vecs))
 
 
 def perphat(v: VectorInput) -> Vector:

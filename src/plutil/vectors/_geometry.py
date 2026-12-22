@@ -282,7 +282,7 @@ def _read_line(line: LineInput, parameter: Variable | None) -> _Line:
             "a line requires a point and direction of equal dimension >= 2"
         )
     _require_finite_geometry((*point, *direction))
-    if _is_zero_vector(direction):
+    if _is_zero_vector(direction, compare=eq):
         raise ValueError("a line requires a nonzero direction")
     return _Line(point, direction)
 
@@ -752,7 +752,7 @@ def plane(
             "the number of variables must match the dimension of the plane"
         )
     _require_finite_geometry((*anchor, *perpendicular))
-    if _is_zero_vector(perpendicular):
+    if _is_zero_vector(perpendicular, compare=eq):
         raise ValueError("inputs do not define a plane with a nonzero normal")
     names = {axis.name for axis in axes}
     if any(
