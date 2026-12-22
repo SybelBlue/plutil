@@ -1,7 +1,8 @@
 from dataclasses import FrozenInstanceError, is_dataclass
 from fractions import Fraction
-from itertools import islice
-from typing import Any
+from itertools import islice, permutations
+from math import gcd
+from typing import Any, Literal
 
 import numpy as np
 import pytest
@@ -154,6 +155,174 @@ def test_randchoices_factory_delays_and_repeats_evaluation(
         (population, None, (1.0, 3.0), 2),
         (population, None, (1.0, 3.0), 2),
     ]
+
+
+def test_randpythagorean_triple_uses_seven_primitive_triples(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pools: list[tuple[tuple[int, int, int], ...]] = []
+
+    def choose_last(options: tuple[tuple[int, int, int], ...]) -> tuple[int, int, int]:
+        pools.append(options)
+        return options[-1]
+
+    monkeypatch.setattr(rand.base, "choice", choose_last)
+
+    assert rand.pythagorean_triple(max_abs_hypot=None) == (9, 40, 41)
+    assert len(pools[0]) == 7
+    for leg1, leg2, hypotenuse in pools[0]:
+        assert 0 < leg1 < leg2 < hypotenuse
+        assert gcd(leg1, leg2) == 1
+        assert leg1**2 + leg2**2 == hypotenuse**2
+
+
+def test_randpythagorean_triple_filters_by_hypotenuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pools: list[tuple[tuple[int, int, int], ...]] = []
+
+    def choose_last(options: tuple[tuple[int, int, int], ...]) -> tuple[int, int, int]:
+        pools.append(options)
+        return options[-1]
+
+    monkeypatch.setattr(rand.base, "choice", choose_last)
+
+    assert rand.pythagorean_triple() == (7, 24, 25)
+    assert pools[-1] == (
+        (3, 4, 5),
+        (5, 12, 13),
+        (8, 15, 17),
+        (7, 24, 25),
+    )
+    assert rand.pythagorean_triple(max_abs_hypot=5) == (3, 4, 5)
+    assert pools[-1] == ((3, 4, 5),)
+    assert rand.pythagorean_triple(max_abs_hypot=13) == (5, 12, 13)
+    assert pools[-1] == ((3, 4, 5), (5, 12, 13))
+    assert rand.pythagorean_triple(max_abs_hypot=100) == (9, 40, 41)
+    assert len(pools[-1]) == 7
+
+
+def test_randpythagorean_triple_signs_legs_before_swapping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    draws = iter((0.0, 1.0, 1.0))
+    monkeypatch.setattr(rand.base, "choice", lambda _options: (3, 4, 5))
+    monkeypatch.setattr(rand.base, "random", lambda: next(draws))
+
+    assert rand.pythagorean_triple(shuffle="legs", randsign="legs") == (
+        -4,
+        3,
+        5,
+    )
+
+
+@pytest.mark.parametrize("expected", tuple(permutations((3, 4, 5))))
+def test_randpythagorean_triple_can_shuffle_all_values(
+    monkeypatch: pytest.MonkeyPatch,
+    expected: tuple[int, int, int],
+) -> None:
+    monkeypatch.setattr(rand.base, "choice", lambda _options: (3, 4, 5))
+    monkeypatch.setattr(
+        rand.base, "shuffle", lambda values: values.__setitem__(slice(None), expected)
+    )
+
+    assert rand.pythagorean_triple(shuffle="all") == expected
+
+
+def test_randpythagorean_triple_signs_only_legs_when_shuffling_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    draws = iter((1.0, 0.0))
+    monkeypatch.setattr(rand.base, "choice", lambda _options: (3, 4, 5))
+    monkeypatch.setattr(rand.base, "random", lambda: next(draws))
+    monkeypatch.setattr(rand.base, "shuffle", lambda values: values.reverse())
+
+    assert rand.pythagorean_triple(shuffle="all", randsign="legs") == (
+        5,
+        4,
+        -3,
+    )
+
+
+def test_randpythagorean_triple_can_sign_hypotenuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    draws = iter((0.0, 1.0, 1.0))
+    monkeypatch.setattr(rand.base, "choice", lambda _options: (3, 4, 5))
+    monkeypatch.setattr(rand.base, "random", lambda: next(draws))
+
+    assert rand.pythagorean_triple(randsign="all") == (3, -4, -5)
+
+
+@pytest.mark.parametrize(
+    ("bound", "message"),
+    [
+        (0, "max_abs_hypot must be positive"),
+        (-1, "max_abs_hypot must be positive"),
+        (4, "no Pythagorean triple satisfies max_abs_hypot"),
+    ],
+)
+def test_randpythagorean_triple_rejects_unusable_bound(
+    bound: int, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        rand.pythagorean_triple(max_abs_hypot=bound)
+
+
+def test_randpythagorean_triple_rejects_unsupported_shuffle() -> None:
+    invalid: Any = "random"
+
+    with pytest.raises(ValueError, match="shuffle must be"):
+        rand.pythagorean_triple(shuffle=invalid)
+
+
+def test_randpythagorean_triple_rejects_unsupported_randsign() -> None:
+    invalid: Any = True
+
+    with pytest.raises(ValueError, match="randsign must be"):
+        rand.pythagorean_triple(randsign=invalid)
+
+
+@pytest.mark.parametrize("randsign", ["all", "legs"])
+def test_randsp_pythagorean_triple_delegates_and_returns_sympy_integers(
+    monkeypatch: pytest.MonkeyPatch,
+    randsign: Literal["all", "legs"],
+) -> None:
+    calls: list[dict[str, object]] = []
+
+    def choose_triple(**kwargs: object) -> tuple[int, int, int]:
+        calls.append(kwargs)
+        return 5, -4, 3
+
+    monkeypatch.setattr(rand.sp, "_pythagorean_triple", choose_triple)
+
+    result = rand.sp.pythagorean_triple(
+        shuffle="all", randsign=randsign, max_abs_hypot=13
+    )
+
+    assert result == (sympy.Integer(5), sympy.Integer(-4), sympy.Integer(3))
+    assert isinstance(result, tuple)
+    assert all(isinstance(value, sympy.Integer) for value in result)
+    assert calls == [{"shuffle": "all", "randsign": randsign, "max_abs_hypot": 13}]
+
+
+def test_randsp_pythagorean_triple_uses_default_bound(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[object] = []
+
+    def choose_triple(**kwargs: object) -> tuple[int, int, int]:
+        calls.append(kwargs["max_abs_hypot"])
+        return 7, 24, 25
+
+    monkeypatch.setattr(rand.sp, "_pythagorean_triple", choose_triple)
+
+    assert rand.sp.pythagorean_triple() == (
+        sympy.Integer(7),
+        sympy.Integer(24),
+        sympy.Integer(25),
+    )
+    assert calls == [25]
 
 
 def test_randcombination_samples_positions_and_preserves_population_order(

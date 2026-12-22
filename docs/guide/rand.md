@@ -87,6 +87,33 @@ shuffled_pair = rand.combination(("red", "green", "blue"), 2, output_order="rand
 # any of the above 6 choices, ie. a random permutation
 ```
 
+## `rand.pythagorean_triple(*, shuffle="none", randsign="none", max_abs_hypot=25) -> tuple[int, int, int]`
+
+Choose uniformly from a fixed pool of seven primitive Pythagorean triples,
+from `(3, 4, 5)` through `(9, 40, 41)`. The default samples the four triples
+with hypotenuse at most `25` and returns `(leg1, leg2, hypotenuse)` with
+positive values in stored order. `shuffle="legs"` may swap the legs, while
+`shuffle="all"` randomly permutes all three values, including the hypotenuse.
+`randsign="legs"` independently chooses each leg's sign and keeps the
+hypotenuse positive. `randsign="all"` independently chooses signs for all three
+values. Signs are chosen before shuffling. `max_abs_hypot=None` uses all seven
+triples; larger bounds do not generate new triples. Invalid shuffle or sign modes,
+nonpositive bounds, and bounds below `5` raise `ValueError`.
+
+```python
+triple = rand.pythagorean_triple(shuffle="legs", max_abs_hypot=13)
+any_order = rand.pythagorean_triple(shuffle="all", randsign="legs")
+```
+
+## `rand.sp.pythagorean_triple(...) -> tuple[sympy.Integer, sympy.Integer, sympy.Integer]`
+
+Use the same options and selection rules as `rand.pythagorean_triple`, returning
+a Python tuple of three SymPy `Integer` values.
+
+```python
+exact_triple = rand.sp.pythagorean_triple(max_abs_hypot=13)
+```
+
 ## `rand.int(low, high, *, exclude=(), exclude_if=None, step=1, randsign=False) -> int`
 
 Choose an integer from an inclusive arithmetic progression. Use `exclude` or
@@ -235,6 +262,8 @@ next_choices = rand.factory(
     k=2,
 )
 next_pair = rand.factory(rand.combination, ("red", "green", "blue"), 2)
+next_triple = rand.factory(rand.pythagorean_triple, shuffle="legs")
+next_exact_triple = rand.factory(rand.sp.pythagorean_triple, max_abs_hypot=13)
 next_integer = rand.factory(rand.int, 1, 10)
 next_float = rand.factory(rand.float, 0.0, 1.0, step=0.1)
 next_complex = rand.factory(rand.complex, 0j, 3 + 6j, step=1 + 2j)
