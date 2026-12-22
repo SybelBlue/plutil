@@ -11,6 +11,7 @@ from typing import Literal, TypeIs, cast, overload
 
 import prairielearn as pl
 import sympy as sp
+from sympy.matrices.exceptions import NonInvertibleMatrixError
 
 from ..common import (
     ExprInput,
@@ -28,6 +29,8 @@ type VectorLike = Sequence[ExprLike] | sp.Tuple
 type VectorInput = Sequence[ExprInput] | sp.Tuple
 type _IndexedRow = tuple[int, *tuple[sp.Expr, ...]]
 type _ExpressionComparison = Callable[[sp.Expr, sp.Expr], bool]
+
+_MISSING_BASIS_INDEX = object()
 
 
 def _validate_dimension(n: int) -> None:
@@ -117,17 +120,24 @@ def one(n: int) -> Vector:
     return vec(1) * n
 
 
-def basis(i: int, *, n: int) -> Vector:
-    """Return standard basis vector ``i`` in ``n`` dimensions.
+@overload
+def basis(*, n: int) -> tuple[Vector, ...]: ...
+@overload
+def basis(i: int, *, n: int) -> Vector: ...
+def basis(i: object = _MISSING_BASIS_INDEX, *, n: int) -> Vector | tuple[Vector, ...]:
+    """Return a standard basis vector or the full standard basis.
 
     The index is zero-based: ``basis(0, n=3)`` returns ``(1, 0, 0)``.
-    Components are SymPy zeros except for a SymPy one at index ``i``.
+    Omit ``i`` to get all ``n`` standard basis vectors in index order.
+    Components are SymPy zeros except for a SymPy one at each vector's index.
 
     Raises:
         TypeError: If ``n`` or ``i`` is not a Python integer or is a boolean.
         ValueError: If ``n`` is not positive or ``i`` is outside ``[0, n)``.
     """
     _validate_dimension(n)
+    if i is _MISSING_BASIS_INDEX:
+        return tuple(basis(index, n=n) for index in range(n))
     if isinstance(i, bool) or not isinstance(i, int):
         raise TypeError("i must be a Python integer")
     if not 0 <= i < n:
@@ -137,6 +147,68 @@ def basis(i: int, *, n: int) -> Vector:
 
 def _sympify_vector(vector: Iterable[object]) -> Vector:
     return tuple(_input_to_expr(pl.from_json(component)) for component in vector)
+
+
+def _basis_matrix(
+    vectors: Sequence[VectorInput] | sp.Tuple,
+    *,
+    dimension: int,
+    name: str,
+) -> sp.Matrix:
+    if len(vectors) != dimension:
+        raise ValueError(f"{name} must contain exactly {dimension} vectors")
+    columns: list[Vector] = []
+    for vector in vectors:
+        if not _is_vector_input(vector):
+            raise ValueError(f"each {name} vector must have {dimension} components")
+        columns.append(_sympify_vector(vector))
+    if any(len(column) != dimension for column in columns):
+        raise ValueError(f"each {name} vector must have {dimension} components")
+    matrix = sp.Matrix.hstack(*(sp.Matrix(column) for column in columns))
+    if _is_zero_expr(matrix.det()):
+        raise ValueError(f"{name} vectors must be linearly independent")
+    return matrix
+
+
+def change_basis(
+    coords: VectorInput,
+    /,
+    *,
+    from_basis: Sequence[VectorInput] | sp.Tuple | None = None,
+    to_basis: Sequence[VectorInput] | sp.Tuple | None = None,
+) -> Vector:
+    """Convert coordinates from ``from_basis`` to ``to_basis``.
+
+    Basis vectors are ordered columns in standard coordinates. An omitted
+    basis means the standard basis; omitting both returns parsed ``coords``.
+    A symbolic basis determinant is accepted unless it is identically zero.
+
+    Raises:
+        ValueError: If ``coords`` is empty or a supplied basis is the wrong
+            shape or linearly dependent.
+    """
+    coordinates = _sympify_vector(coords)
+    if not coordinates:
+        raise ValueError("change_basis requires nonempty coordinates")
+    if from_basis is None and to_basis is None:
+        return coordinates
+
+    dimension = len(coordinates)
+    source = (
+        sp.eye(dimension)
+        if from_basis is None
+        else _basis_matrix(from_basis, dimension=dimension, name="from_basis")
+    )
+    target = (
+        sp.eye(dimension)
+        if to_basis is None
+        else _basis_matrix(to_basis, dimension=dimension, name="to_basis")
+    )
+    try:
+        converted = target.LUsolve(source * sp.Matrix(coordinates))
+    except NonInvertibleMatrixError as exc:
+        raise ValueError("to_basis vectors must be linearly independent") from exc
+    return tuple(converted)
 
 
 @overload

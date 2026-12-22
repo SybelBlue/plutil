@@ -299,6 +299,7 @@ def test_vector_constructors_return_symbolic_vectors() -> None:
     assert_type(vec(1, x, 3), tuple[sympy.Expr, ...])
     assert_type(vec(x, n=3), tuple[sympy.Expr, ...])
     assert_type(basis(0, n=3), tuple[sympy.Expr, ...])
+    assert_type(basis(n=3), tuple[tuple[sympy.Expr, ...], ...])
 
 
 def test_vector_products_return_symbolic_values() -> None:

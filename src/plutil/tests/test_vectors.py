@@ -10,6 +10,7 @@ from plutil.vectors import (
     are_orthogonal,
     are_parallel,
     basis,
+    change_basis,
     cross,
     crosshat,
     curl,
@@ -156,6 +157,11 @@ def test_basis_returns_symbolic_orthonormal_vectors(n: int) -> None:
             assert dot(vector, other) == int(i == j)
 
 
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_basis_without_index_returns_full_standard_basis(n: int) -> None:
+    assert basis(n=n) == tuple(basis(i, n=n) for i in range(n))
+
+
 @pytest.mark.parametrize("constructor", [zero, one, partial(basis, i=0)])
 @pytest.mark.parametrize("n", [0, -1, -5])
 def test_vector_constructors_reject_nonpositive_dimensions(constructor, n) -> None:
@@ -192,6 +198,57 @@ def test_basis_rejects_out_of_range_indices(n: int, i: int) -> None:
 def test_basis_rejects_noninteger_indices(i) -> None:
     with pytest.raises(TypeError, match="i must be a Python integer"):
         basis(i, n=3)
+
+
+def test_change_basis_with_standard_defaults_and_round_trip() -> None:
+    diagonal = ((1, 1), (1, -1))
+
+    assert change_basis((2, 3)) == (2, 3)
+    assert change_basis((2, 3), from_basis=diagonal) == (5, -1)
+    assert change_basis((5, -1), to_basis=diagonal) == (2, 3)
+    assert change_basis((2, 3), from_basis=diagonal, to_basis=diagonal) == (2, 3)
+    assert change_basis((2, 3), from_basis=diagonal, to_basis=((2, 0), (0, 1))) == (
+        sp.Rational(5, 2),
+        -1,
+    )
+
+
+def test_change_basis_supports_one_dimension_and_symbolic_components() -> None:
+    x = sp.Symbol("x")
+    symbolic = ((x, 0), (0, 1))
+
+    assert change_basis((3,), from_basis=((2,),), to_basis=((6,),)) == (1,)
+    assert change_basis((2, 3), from_basis=symbolic) == (2 * x, 3)
+    assert change_basis((2, 3), to_basis=symbolic) == (2 / x, 3)
+    assert change_basis((pl.sympy_to_json(x), 1), to_basis=symbolic) == (1, 1)
+
+
+def test_change_basis_accepts_sympy_tuple_bases() -> None:
+    diagonal = sp.Tuple(sp.Tuple(1, 1), sp.Tuple(1, -1))
+
+    assert change_basis(sp.Tuple(2, 3), from_basis=diagonal) == (5, -1)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"from_basis": ()}, "exactly 2 vectors"),
+        ({"to_basis": ((1, 0),)}, "exactly 2 vectors"),
+        ({"from_basis": (1, (0, 1))}, "2 components"),
+        ({"from_basis": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"to_basis": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"from_basis": ((1, 2), (2, 4))}, "linearly independent"),
+        ({"to_basis": ((1, 2), (2, 4))}, "linearly independent"),
+    ],
+)
+def test_change_basis_rejects_invalid_bases(kwargs, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        change_basis((0, 0), **kwargs)
+
+
+def test_change_basis_rejects_empty_coordinates() -> None:
+    with pytest.raises(ValueError, match="nonempty coordinates"):
+        change_basis(())
 
 
 def test_zip_broadcasts_symbolic_scalars_and_groups_components() -> None:
