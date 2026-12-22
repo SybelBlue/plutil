@@ -66,7 +66,12 @@ from plutil.common import (
     str_to_sympy,
 )
 from plutil.functions import eval_at, eval_at_, evalf_at, evalf_at_, finite_at
-from plutil.vectors import is_zero, same_parametric_line
+from plutil.vectors import curl, curvature, divergence, is_zero, same_parametric_line
+
+
+def test_curvature_overloads_return_a_vector_or_none() -> None:
+    assert_type(curvature((x, x**2)), tuple[sympy.Expr, ...] | None)
+    assert_type(curvature(dr=(1, 2 * x)), tuple[sympy.Expr, ...] | None)
 
 
 def test_rand_factory_preserves_generator_return_types() -> None:
@@ -293,6 +298,8 @@ def test_vector_products_return_symbolic_values() -> None:
         cross((1, 0, 0), (0, 1, 0)),
         tuple[sympy.Expr, sympy.Expr, sympy.Expr],
     )
+    assert_type(curl((x, 0, 0)), tuple[sympy.Expr, sympy.Expr, sympy.Expr])
+    assert_type(divergence((x, 0, 0)), sympy.Expr)
     assert_type(normal(x**2, at=(2,)), tuple[sympy.Expr, ...])
 
 

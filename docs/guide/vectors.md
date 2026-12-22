@@ -96,39 +96,62 @@ vectors.dot((1, x), (x, 2))  # -> 3*x
 vectors.cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
 ```
 
-`is_zero(vector)` checks that a nonempty vector has all-zero components.
-`are_parallel(left, right, *vectors)` and `are_orthogonal(left, right, *vectors)`
-check the relationship between every pair of vectors. Both require at least
-two vectors and return `False` if any vector is empty or zero or if dimensions
-differ.
+`is_zero(vector)` checks whether a nonempty vector has all-zero components.
+`perp(vector)` constructs a perpendicular vector in two or more dimensions.
+A zero vector returns a zero tuple of the same dimension. Empty vectors and
+nonzero one-dimensional vectors raise `ValueError` for `perp`.
+
+```python
+vectors.is_zero((x - x, 0))  # -> True
+vectors.perp((3, 4))  # -> (-4, 3)
+vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
+vectors.perp((0, 0))  # -> (0, 0)
+```
+
+## Parallel and orthogonal predicates
+
+`are_parallel(left, right, *vectors)` and
+`are_orthogonal(left, right, *vectors)` check the relationship between every
+pair of supplied vectors. `is_perp(left, right, *vectors)` is an alias for
+`are_orthogonal`. Parallel vectors may point in the same or opposite direction
+and may differ by any nonzero scaling.
+
+These predicates require at least two vectors. They return `False` if any
+vector is empty or zero, or if dimensions differ.
 
 ```python
 from plutil import vectors
 from sympy.abc import x
 
-vectors.is_zero((x - x, 0))  # -> True
 vectors.are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
 vectors.are_orthogonal((x, 1), (1, -x))  # -> True
 vectors.are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
+vectors.is_perp((3, 4), (-4, 3))  # -> True
 vectors.are_parallel((0, 0), (1, 2))  # -> False
 ```
 
-Parallel vectors may point in the same or opposite direction and may differ by
-any nonzero scaling.
+## Vector fields in three dimensions
 
-`perp(vector)` returns a nonzero perpendicular vector for nonzero inputs in
-two or more dimensions. A zero vector returns a fresh zero tuple of the same
-dimension. Empty vectors and nonzero one-dimensional vectors raise `ValueError`.
-`is_perp(left, right, *vectors)` is an alias for `are_orthogonal`.
+`curl(field)` returns a three-component tuple and `divergence(field)` returns a
+SymPy expression. Both require exactly three field components, ordered by the
+coordinate axes. The axes default to `(x, y, z)`; pass `variables=(u, v, w)`
+to choose another ordered set of three distinct axes. Names are matched to
+symbols in the field, including symbols with assumptions. Other symbols act
+as constant parameters.
 
 ```python
 from plutil import vectors
+from sympy.abc import x, y, z
 
-vectors.perp((3, 4))  # -> (-4, 3)
-vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
-vectors.perp((0, 0))  # -> (0, 0)
-vectors.is_perp((3, 4), (-4, 3))  # -> True
+field = (x * y, y * z, z * x)
+vectors.curl(field)  # -> (-y, -z, -x)
+vectors.divergence(field)  # -> x + y + z
+vectors.curl((-y, x, 0))  # -> (0, 0, 2)
 ```
+
+Field components accept the same symbolic inputs as other vector helpers.
+Wrong field dimensions, wrong or repeated coordinate names, and multiple
+symbols sharing a coordinate name raise `ValueError`.
 
 ## Vector projections
 
@@ -227,6 +250,38 @@ vectors.normal(sphere, at=(1, 2, 2))  # -> (2, 4, 4)
 The surface and point may use the same parsed or serialized symbolic input
 forms as the other vector helpers. A constant expression and a point of the
 wrong dimension raise `ValueError`.
+
+## Curvature vectors
+
+`curvature(curve, *, parameter=None, at=None, **point)` or
+`curvature(*, dr, parameter=None, at=None, **point)` returns the change in
+unit tangent per unit arc length for a real parametric curve. Use `dr` when
+its first derivative is already known. The function works in any positive
+dimension and returns a tuple with one component per coordinate.
+The parameter is inferred when the chosen input has exactly one free symbol.
+Use `parameter` as a name or SymPy symbol when other symbols act as constants.
+To evaluate at a parameter value, bind it by name (such as `t=0`) or pass
+`parameter=t, at=0`.
+
+```python
+import sympy as sp
+from plutil import vectors
+
+t = sp.Symbol("t")
+vectors.curvature((sp.cos(t), sp.sin(t)))
+# -> (-cos(t), -sin(t))
+vectors.curvature((sp.cos(t), sp.sin(t), t), t=0)
+# -> (-1/2, 0, 0)
+vectors.curvature(dr=(-sp.sin(t), sp.cos(t)), t=0)
+# -> (-1, 0)
+```
+
+Pass either `curve` or `dr`, and make it nonempty. The function returns `None`
+when speed is zero or a derivative is nonfinite at the requested parameter
+value. An empty input or ambiguous parameter raises `ValueError`. Bind exactly
+one parameter when using the keyword form; it cannot be combined with
+`parameter` or `at`.
+`simplify=False` skips final simplification of the components.
 
 ## Affine parametric lines
 

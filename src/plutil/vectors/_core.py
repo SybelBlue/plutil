@@ -12,7 +12,16 @@ from typing import Literal, TypeIs, cast, overload
 import prairielearn as pl
 import sympy as sp
 
-from ..common import ExprInput, ExprLike, _finish, _input_to_expr, eq, require_expr
+from ..common import (
+    ExprInput,
+    ExprLike,
+    Variable,
+    _finish,
+    _input_to_expr,
+    eq,
+    require_expr,
+    var_to_symbol,
+)
 
 type Vector = tuple[sp.Expr, ...]
 type VectorLike = Sequence[ExprLike] | sp.Tuple
@@ -387,6 +396,80 @@ def cross(
     return _cross_product(left_vector, right_vector)
 
 
+def _field_axes(
+    field: Vector, variables: Sequence[Variable] | None
+) -> tuple[sp.Symbol, sp.Symbol, sp.Symbol]:
+    if variables is None:
+        variables = ("x", "y", "z")
+    if isinstance(variables, (str, bytes)) or len(variables) != 3:
+        raise ValueError("variables must contain three distinct coordinate names")
+    if any(not isinstance(variable, (str, sp.Symbol)) for variable in variables):
+        raise TypeError("coordinate variables must be names or SymPy symbols")
+
+    axes = tuple(map(var_to_symbol, variables))
+    names = {axis.name for axis in axes}
+    if len(names) != 3:
+        raise ValueError("variables must contain three distinct coordinate names")
+
+    found: dict[str, sp.Symbol] = {}
+    for component in field:
+        for symbol in component.free_symbols:
+            if not isinstance(symbol, sp.Symbol):
+                continue
+            if symbol.name in names and found.setdefault(symbol.name, symbol) != symbol:
+                raise ValueError(
+                    f"multiple field symbols share coordinate name {symbol.name!r}"
+                )
+    return cast(
+        tuple[sp.Symbol, sp.Symbol, sp.Symbol],
+        tuple(found.get(axis.name, axis) for axis in axes),
+    )
+
+
+def curl(
+    field: VectorInput, *, variables: Sequence[Variable] | None = None
+) -> tuple[sp.Expr, sp.Expr, sp.Expr]:
+    """Return the curl of a three-component vector field.
+
+    Coordinates default to ``(x, y, z)``. Pass three ordered names or SymPy
+    symbols in ``variables`` to use other axes. Symbols in the field are
+    matched by name, preserving their assumptions; other symbols are treated
+    as constant parameters.
+
+    Raises:
+        ValueError: If the field or coordinate list is not three-dimensional,
+            coordinate names repeat, or a coordinate name is ambiguous.
+    """
+    vector = _sympify_vector(field)
+    if len(vector) != 3:
+        raise ValueError("curl requires a three-dimensional vector field")
+    jacobian = sp.Matrix(vector).jacobian(_field_axes(vector, variables))
+    return (
+        require_expr(jacobian[2, 1] - jacobian[1, 2]),
+        require_expr(jacobian[0, 2] - jacobian[2, 0]),
+        require_expr(jacobian[1, 0] - jacobian[0, 1]),
+    )
+
+
+def divergence(
+    field: VectorInput, *, variables: Sequence[Variable] | None = None
+) -> sp.Expr:
+    """Return the divergence of a three-component vector field.
+
+    Coordinates follow the same ordering and name matching rules as
+    :func:`curl`. Symbols outside the chosen axes are constant parameters.
+
+    Raises:
+        ValueError: If the field or coordinate list is not three-dimensional,
+            coordinate names repeat, or a coordinate name is ambiguous.
+    """
+    vector = _sympify_vector(field)
+    if len(vector) != 3:
+        raise ValueError("divergence requires a three-dimensional vector field")
+    jacobian = sp.Matrix(vector).jacobian(_field_axes(vector, variables))
+    return require_expr(jacobian.trace())
+
+
 def perp(v: VectorInput) -> Vector:
     """Return a perpendicular vector of the same dimension as ``v``.
     A zero input returns a zero vector.
@@ -452,6 +535,132 @@ def normal(surface: ExprInput, *, at: VectorInput | None = None) -> Vector:
     return tuple(
         require_expr(component.subs(substitutions, simultaneous=True))
         for component in result
+    )
+
+
+@overload
+def curvature(
+    curve: VectorInput,
+    *,
+    dr: None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> Vector | None: ...
+@overload
+def curvature(
+    *,
+    dr: VectorInput,
+    curve: None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> Vector | None: ...
+def curvature(
+    curve: VectorInput | None = None,
+    *,
+    dr: VectorInput | None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> Vector | None:
+    """Return the curvature vector of a parametric curve, if defined.
+
+    For a real curve ``r``, compute ``dT/ds`` in any positive dimension,
+    where ``T`` is the unit tangent and ``s`` is arc length. Equivalently,
+    the result is ``(r'' - r' * (r'·r'') / (r'·r')) / (r'·r')``.
+    Pass either the curve ``r`` or its first derivative ``dr``. Infer the
+    parameter from the sole free symbol of the chosen input, name it with
+    ``parameter``, or bind it to a value with a keyword such as ``t=0``.
+    ``parameter=t, at=0`` also evaluates at a value. Other free symbols act
+    as constants. Return ``None`` when the velocity has zero squared length
+    or a derivative is non-finite at the evaluation point. Set
+    ``simplify=False`` to preserve the unsimplified formula.
+
+    Raises:
+        TypeError: If both ``curve`` and ``dr`` are given, neither is given,
+            a keyword binding is combined with ``parameter`` or ``at``, or
+            more than one parameter is bound.
+        ValueError: If the chosen vector is empty or its parameter cannot be
+            inferred unambiguously.
+    """
+    if curve is None:
+        if dr is None:
+            raise TypeError("Pass exactly one of `curve` or `dr`")
+        components = _sympify_vector(dr)
+    else:
+        if dr is not None:
+            raise TypeError("Pass exactly one of `curve` or `dr`")
+        components = _sympify_vector(curve)
+    if not components:
+        raise ValueError("curvature requires a nonempty vector")
+
+    if point:
+        if parameter is not None or at is not None or len(point) != 1:
+            raise TypeError(
+                "Bind exactly one curve parameter, without `parameter` or `at`"
+            )
+        ((parameter, at),) = point.items()
+
+    if isinstance(parameter, sp.Symbol):
+        variable = parameter
+    elif isinstance(parameter, str):
+        matches = {
+            symbol
+            for component in components
+            for symbol in component.free_symbols
+            if isinstance(symbol, sp.Symbol) and symbol.name == parameter
+        }
+        if len(matches) > 1:
+            raise ValueError(
+                f"multiple curve symbols share parameter name {parameter!r}"
+            )
+        variable = next(iter(matches), var_to_symbol(parameter))
+    else:
+        symbols = {
+            symbol for component in components for symbol in component.free_symbols
+        }
+        if len(symbols) > 1:
+            raise ValueError("Cannot infer a curve parameter. Use `parameter=`.")
+        variable = next(iter(symbols), sp.Dummy("t"))
+
+    velocity = (
+        components
+        if dr is not None
+        else tuple(
+            require_expr(sp.diff(component, variable)) for component in components
+        )
+    )
+    acceleration = tuple(
+        require_expr(sp.diff(component, variable)) for component in velocity
+    )
+    if at is not None:
+        value = _input_to_expr(at)
+        velocity = tuple(
+            require_expr(component.subs(variable, value)) for component in velocity
+        )
+        acceleration = tuple(
+            require_expr(component.subs(variable, value)) for component in acceleration
+        )
+        if any(
+            component.has(sp.nan, sp.oo, -sp.oo, sp.zoo)
+            for component in (*velocity, *acceleration)
+        ):
+            return None
+
+    speed_squared = _dot_product(velocity, velocity)
+    if eq(speed_squared, sp.S.Zero):
+        return None
+    tangent_acceleration = _dot_product(velocity, acceleration)
+    return tuple(
+        _finish(
+            (speed_squared * second - tangent_acceleration * first) / speed_squared**2,
+            simplify,
+        )
+        for first, second in builtins.zip(velocity, acceleration)
     )
 
 
