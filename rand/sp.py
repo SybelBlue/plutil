@@ -3,7 +3,7 @@
 import builtins as py
 import random as base
 from collections.abc import Callable, Sequence
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import numpy as np
 import sympy
@@ -20,6 +20,7 @@ from ..common import ExprLike, OneOrMore, Variable, var_to_symbol
 from ..common import spint as _spint
 from ..functions import scale_through, translate_through
 from ._core import int as _int
+from ._core import pythagorean_triple as _pythagorean_triple
 from ._core import sign as _sign
 from ._progression import number as _number
 
@@ -49,6 +50,21 @@ def int(
             randsign=randsign,
         )
     )
+
+
+def pythagorean_triple(
+    *,
+    shuffle: Literal["none", "legs", "all"] = "none",
+    randsign: Literal["none", "legs", "all"] = "none",
+    max_abs_hypot: py.int | None = 25,
+) -> tuple[sympy.Integer, sympy.Integer, sympy.Integer]:
+    """Return a Pythagorean triple as a tuple of SymPy ``Integer`` values."""
+    first, second, third = _pythagorean_triple(
+        shuffle=shuffle,
+        randsign=randsign,
+        max_abs_hypot=max_abs_hypot,
+    )
+    return _spint(first), _spint(second), _spint(third)
 
 
 def rational(
@@ -268,6 +284,7 @@ __all__ = (
     "int",
     "poly",
     "poly_roots",
+    "pythagorean_triple",
     "rational",
     "sign",
 )

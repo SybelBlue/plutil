@@ -30,6 +30,7 @@ from ._core import (
     mbool,
     ordering,
     partitions,
+    pythagorean_triple,
     rational,
     sign,
 )
@@ -417,6 +418,7 @@ __all__ = (
     "poly_",
     "poly_roots",
     "poly_roots_",
+    "pythagorean_triple",
     "rational",
     "rational_",
     "sign",

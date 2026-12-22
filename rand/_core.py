@@ -14,6 +14,16 @@ from ..common import ExprLike, OneOrMore, _normalize_one_or_more, clamp
 from ..fmt import mbool as _mbool
 from ._progression import number as _number
 
+_PYTHAGOREAN_TRIPLES = (
+    (3, 4, 5),
+    (5, 12, 13),
+    (8, 15, 17),
+    (7, 24, 25),
+    (20, 21, 29),
+    (12, 35, 37),
+    (9, 40, 41),
+)
+
 
 def bool(odds: py.float = 50.0) -> py.bool:
     """Return true with ``odds`` percent probability."""
@@ -94,6 +104,52 @@ def ordering[T](pop: Sequence[T], *, circular: py.bool = False) -> list[T]:
     shuffled = list(pop)
     base.shuffle(shuffled)
     return shuffled
+
+
+def pythagorean_triple(
+    *,
+    shuffle: Literal["none", "legs", "all"] = "none",
+    randsign: Literal["none", "legs", "all"] = "none",
+    max_abs_hypot: py.int | None = 25,
+) -> tuple[py.int, py.int, py.int]:
+    """Return a triple sampled from seven primitive Pythagorean triples.
+
+    ``shuffle="legs"`` may swap the legs; ``shuffle="all"`` may move the
+    hypotenuse to any position. ``randsign="legs"`` independently chooses
+    signs for the legs, while ``randsign="all"`` signs all three values. Signs
+    are chosen before shuffling. By default, the hypotenuse is at most ``25``;
+    pass ``max_abs_hypt=None`` to use the full seven-triple pool.
+
+    Raises:
+        ValueError: If ``shuffle`` or ``randsign`` is unsupported,
+            ``max_abs_hypot`` is not positive, or no triple meets the bound.
+    """
+    if shuffle not in ("none", "legs", "all"):
+        raise ValueError("shuffle must be 'none', 'legs', or 'all'")
+    if randsign not in ("none", "legs", "all"):
+        raise ValueError("randsign must be 'none', 'legs', or 'all'")
+
+    triples = _PYTHAGOREAN_TRIPLES
+    if max_abs_hypot is not None:
+        if max_abs_hypot <= 0:
+            raise ValueError("max_abs_hypot must be positive")
+        triples = tuple(triple for triple in triples if triple[2] <= max_abs_hypot)
+        if not triples:
+            raise ValueError("no Pythagorean triple satisfies max_abs_hypot")
+
+    leg1, leg2, hypotenuse = choice(triples)
+    if randsign != "none":
+        leg1 *= sign()
+        leg2 *= sign()
+        if randsign == "all":
+            hypotenuse *= sign()
+
+    if shuffle == "legs" and not bool():
+        leg1, leg2 = leg2, leg1
+    elif shuffle == "all":
+        leg1, leg2, hypotenuse = ordering((leg1, leg2, hypotenuse))
+
+    return leg1, leg2, hypotenuse
 
 
 def int(
@@ -312,6 +368,7 @@ __all__ = (
     "mbool",
     "ordering",
     "partitions",
+    "pythagorean_triple",
     "rational",
     "sign",
 )
