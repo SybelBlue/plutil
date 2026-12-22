@@ -96,6 +96,40 @@ vectors.dot((1, x), (x, 2))  # -> 3*x
 vectors.cross((1, x, 0), (0, 1, x))  # -> (x**2, -x, 1)
 ```
 
+`is_zero(vector)` checks whether a nonempty vector has all-zero components.
+`perp(vector)` constructs a perpendicular vector in two or more dimensions.
+A zero vector returns a zero tuple of the same dimension. Empty vectors and
+nonzero one-dimensional vectors raise `ValueError` for `perp`.
+
+```python
+vectors.is_zero((x - x, 0))  # -> True
+vectors.perp((3, 4))  # -> (-4, 3)
+vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
+vectors.perp((0, 0))  # -> (0, 0)
+```
+
+## Parallel and orthogonal predicates
+
+`are_parallel(left, right, *vectors)` and
+`are_orthogonal(left, right, *vectors)` check the relationship between every
+pair of supplied vectors. `is_perp(left, right, *vectors)` is an alias for
+`are_orthogonal`. Parallel vectors may point in the same or opposite direction
+and may differ by any nonzero scaling.
+
+These predicates require at least two vectors. They return `False` if any
+vector is empty or zero, or if dimensions differ.
+
+```python
+from plutil import vectors
+from sympy.abc import x
+
+vectors.are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
+vectors.are_orthogonal((x, 1), (1, -x))  # -> True
+vectors.are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
+vectors.is_perp((3, 4), (-4, 3))  # -> True
+vectors.are_parallel((0, 0), (1, 2))  # -> False
+```
+
 ## Vector fields in three dimensions
 
 `curl(field)` returns a three-component tuple and `divergence(field)` returns a
@@ -118,40 +152,6 @@ vectors.curl((-y, x, 0))  # -> (0, 0, 2)
 Field components accept the same symbolic inputs as other vector helpers.
 Wrong field dimensions, wrong or repeated coordinate names, and multiple
 symbols sharing a coordinate name raise `ValueError`.
-
-`is_zero(vector)` checks that a nonempty vector has all-zero components.
-`are_parallel(left, right, *vectors)` and `are_orthogonal(left, right, *vectors)`
-check the relationship between every pair of vectors. Both require at least
-two vectors and return `False` if any vector is empty or zero or if dimensions
-differ.
-
-```python
-from plutil import vectors
-from sympy.abc import x
-
-vectors.is_zero((x - x, 0))  # -> True
-vectors.are_parallel((1, 2, 3), (-2, -4, -6), (3, 6, 9))  # -> True
-vectors.are_orthogonal((x, 1), (1, -x))  # -> True
-vectors.are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
-vectors.are_parallel((0, 0), (1, 2))  # -> False
-```
-
-Parallel vectors may point in the same or opposite direction and may differ by
-any nonzero scaling.
-
-`perp(vector)` returns a nonzero perpendicular vector for nonzero inputs in
-two or more dimensions. A zero vector returns a fresh zero tuple of the same
-dimension. Empty vectors and nonzero one-dimensional vectors raise `ValueError`.
-`is_perp(left, right, *vectors)` is an alias for `are_orthogonal`.
-
-```python
-from plutil import vectors
-
-vectors.perp((3, 4))  # -> (-4, 3)
-vectors.perp((0, 0, 5))  # -> (-5, 0, 0)
-vectors.perp((0, 0))  # -> (0, 0)
-vectors.is_perp((3, 4), (-4, 3))  # -> True
-```
 
 ## Vector projections
 
