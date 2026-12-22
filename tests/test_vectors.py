@@ -17,6 +17,7 @@ from plutil.vectors import (
     divergence,
     dot,
     hat,
+    hatnorm,
     is_perp,
     is_zero,
     kappa,
@@ -569,6 +570,13 @@ def test_hat_rejects_an_empty_vector() -> None:
         match="dot product requires nonempty vectors of equal dimension",
     ):
         hat(())
+
+
+def test_hatnorm_returns_both_parts() -> None:
+    assert hatnorm((3, 4)) == ((sp.Rational(3, 5), sp.Rational(4, 5)), 5)
+    assert hatnorm((0, 0)) == ((0, 0), 0)
+    with pytest.raises(ValueError):
+        hatnorm(())
 
 
 def test_perphat_normalizes_the_perpendicular_vector() -> None:

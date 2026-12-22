@@ -809,6 +809,16 @@ def hat(v: VectorInput) -> Vector:
     return tuple(component / magnitude for component in vector)
 
 
+def hatnorm(v: VectorInput) -> tuple[Vector, sp.Expr]:
+    """Return the unit direction and Euclidean norm of ``v``.
+
+    The result is ``(hat(v), norm(v))``. A zero vector returns its zero
+    direction and a zero norm. An empty vector raises ``ValueError``.
+    """
+    vector = _sympify_vector(v)
+    return hat(vector), norm(vector)
+
+
 def perphat(v: VectorInput) -> Vector:
     """Return a unit vector perpendicular to ``v``.
 
