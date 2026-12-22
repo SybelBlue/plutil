@@ -19,6 +19,7 @@ from plutil.vectors import (
     hat,
     is_perp,
     is_zero,
+    kappa,
     normal,
     one,
     perp,
@@ -674,8 +675,10 @@ def test_curvature_accepts_first_derivative_directly() -> None:
     curve = (t**2, t**3)
     assert curvature(dr=(2 * t, 3 * t**2), at=1) == curvature(curve, at=1)
     assert curvature(dr=sp.Tuple(1, 2, 3)) == (0, 0, 0)
-    assert curvature(dr=(0, 0)) is None
-    assert curvature(dr=(2 * t, 3 * t**2), parameter=t, at=0) is None
+    with pytest.raises(ValueError, match="velocity has zero squared length"):
+        curvature(dr=(0, 0))
+    with pytest.raises(ValueError, match="velocity has zero squared length"):
+        curvature(dr=(2 * t, 3 * t**2), parameter=t, at=0)
 
 
 def test_curvature_requires_either_curve_or_first_derivative() -> None:
@@ -697,15 +700,30 @@ def test_curvature_rejects_mixed_or_multiple_bindings() -> None:
         curvature(curve, t=0, s=1)
 
 
-def test_curvature_returns_none_when_undefined() -> None:
+def test_curvature_raises_when_undefined() -> None:
     t = sp.Symbol("t")
-    assert curvature((1, 2)) is None
-    assert curvature((t**2, t**3), parameter=t, at=0) is None
-    assert curvature((sp.sqrt(t), t), parameter=t, at=0) is None
+    with pytest.raises(ValueError, match="velocity has zero squared length"):
+        curvature((1, 2))
+    with pytest.raises(ValueError, match="velocity has zero squared length"):
+        curvature((t**2, t**3), parameter=t, at=0)
+    with pytest.raises(ValueError, match="velocity or acceleration is non-finite"):
+        curvature((sp.sqrt(t), t), parameter=t, at=0)
     assert curvature((t**2, t**3), parameter=t, at=1) == (
         -sp.Rational(18, 169),
         sp.Rational(12, 169),
     )
+
+
+def test_kappa_returns_the_curvature_norm() -> None:
+    t = sp.Symbol("t", real=True)
+    curve = (sp.cos(t), sp.sin(t))
+    assert kappa(curve) == 1
+    assert kappa(dr=(-sp.sin(t), sp.cos(t)), t=0) == 1
+    assert kappa((sp.cos(t), sp.sin(t), t), t=0) == sp.Rational(1, 2)
+    assert kappa((t, t**2), t=0) == 2
+    assert kappa((t, 0), t=0) == 0
+    with pytest.raises(ValueError, match="velocity has zero squared length"):
+        kappa((1, 2))
 
 
 def test_curvature_rejects_empty_curve() -> None:

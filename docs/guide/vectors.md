@@ -274,14 +274,17 @@ vectors.curvature((sp.cos(t), sp.sin(t), t), t=0)
 # -> (-1/2, 0, 0)
 vectors.curvature(dr=(-sp.sin(t), sp.cos(t)), t=0)
 # -> (-1, 0)
+vectors.kappa((sp.cos(t), sp.sin(t), t), t=0)
+# -> 1/2
 ```
 
-Pass either `curve` or `dr`, and make it nonempty. The function returns `None`
-when speed is zero or a derivative is nonfinite at the requested parameter
-value. An empty input or ambiguous parameter raises `ValueError`. Bind exactly
-one parameter when using the keyword form; it cannot be combined with
-`parameter` or `at`.
-`simplify=False` skips final simplification of the components.
+`kappa` returns the Euclidean norm of the curvature vector and accepts the
+same arguments as `curvature`. Pass either `curve` or `dr`, and make it
+nonempty. Both functions raise `ValueError` when speed is zero, a derivative
+is nonfinite at the requested parameter value, the input is empty, or the
+parameter is ambiguous. Bind exactly one parameter when using the keyword
+form; it cannot be combined with `parameter` or `at`. `simplify=False` skips
+final simplification of the components and norm.
 
 ## Affine parametric lines
 
