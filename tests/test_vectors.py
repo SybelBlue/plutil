@@ -12,6 +12,9 @@ from plutil.vectors import (
     basis,
     cross,
     crosshat,
+    curl,
+    curvature,
+    divergence,
     dot,
     hat,
     is_perp,
@@ -417,6 +420,71 @@ def test_cross_product_requires_three_dimensions(left, right) -> None:
         cross(left, right)
 
 
+def test_curl_and_divergence_of_three_component_field() -> None:
+    x, y, z = sp.symbols("x y z")
+    field = (x * y, y * z, z * x)
+
+    assert curl(field) == (-y, -z, -x)
+    assert divergence(field) == x + y + z
+    assert curl((-y, x, 0)) == (0, 0, 2)
+    assert divergence((-y, x, 0)) == 0
+    assert curl((1, 2, 3)) == (0, 0, 0)
+    assert divergence((1, 2, 3)) == 0
+
+
+def test_curl_and_divergence_use_custom_axes_and_constant_parameters() -> None:
+    u, v, w, a = sp.symbols("u v w a")
+    field = (a * u * v, v * w, w * u)
+
+    assert curl(field, variables=(u, v, w)) == (-v, -w, -a * u)
+    assert divergence(field, variables=("u", "v", "w")) == a * v + w + u
+
+
+def test_curl_and_divergence_preserve_field_symbol_assumptions() -> None:
+    x = sp.Symbol("x", real=True)
+    y = sp.Symbol("y", positive=True)
+    field = (x * y, y, x)
+
+    assert curl(field) == (0, -1, -x)
+    assert divergence(field) == y + 1
+
+
+def test_curl_and_divergence_accept_serialized_components() -> None:
+    x, y, z = sp.symbols("x y z")
+    field = tuple(pl.sympy_to_json(component) for component in (x * y, y * z, z * x))
+
+    assert curl(field) == (-y, -z, -x)
+    assert divergence(field) == x + y + z
+
+
+@pytest.mark.parametrize("field", [(), (1, 2), (1, 2, 3, 4)])
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_require_three_components(field, operation) -> None:
+    with pytest.raises(ValueError, match="three-dimensional vector field"):
+        operation(field)
+
+
+@pytest.mark.parametrize(
+    "variables", [("x", "y"), ("x", "y", "z", "w"), ("x", "x", "z"), "xyz"]
+)
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_require_three_distinct_axes(
+    variables, operation
+) -> None:
+    with pytest.raises(ValueError, match="three distinct coordinate names"):
+        operation((1, 2, 3), variables=variables)
+
+
+@pytest.mark.parametrize("operation", [curl, divergence])
+def test_vector_field_operations_reject_ambiguous_coordinate_symbols(operation) -> None:
+    x = sp.Symbol("x")
+    real_x = sp.Symbol("x", real=True)
+    with pytest.raises(
+        ValueError, match="multiple field symbols share coordinate name"
+    ):
+        operation((x + real_x, 0, 0))
+
+
 @pytest.mark.parametrize(
     "vector",
     [[3, 4], sp.Tuple(0, 0, 5), (0, 0, 0, pl.sympy_to_json(sp.Symbol("x")))],
@@ -548,6 +616,110 @@ def test_normal_rejects_a_constant_surface_or_wrong_point_dimension() -> None:
         match="point dimension must match the surface variables",
     ):
         normal(x**2 + y**2 + z**2, at=(1, 2))
+
+
+def test_curvature_of_circle_and_helix() -> None:
+    t = sp.Symbol("t")
+    assert curvature((sp.cos(t), sp.sin(t))) == (
+        -sp.cos(t),
+        -sp.sin(t),
+    )
+    assert curvature((sp.cos(t), sp.sin(t), t), t=0) == (
+        -sp.Rational(1, 2),
+        0,
+        0,
+    )
+    assert curvature((sp.cos(t), sp.sin(t), t), at=0) == (
+        -sp.Rational(1, 2),
+        0,
+        0,
+    )
+    assert curvature(dr=(-sp.sin(t), sp.cos(t)), t=0) == (-1, 0)
+
+
+def test_curvature_supports_higher_and_lower_dimensions() -> None:
+    t = sp.Symbol("t")
+    curve = (sp.cos(t), sp.sin(t), sp.cos(t), sp.sin(t))
+    assert curvature(curve, parameter=t, at=0) == (
+        -sp.Rational(1, 2),
+        0,
+        -sp.Rational(1, 2),
+        0,
+    )
+    assert curvature((t**2,), parameter=t, at=1) == (0,)
+    assert curvature((1 + 2 * t, 3 - t, t), parameter=t) == (0, 0, 0)
+
+
+def test_curvature_accepts_assumed_symbols_and_serialized_components() -> None:
+    t = sp.Symbol("t", real=True)
+    curve = sp.Tuple(sp.cos(t), sp.sin(t))
+    serialized = tuple(
+        pl.sympy_to_json(component) for component in (sp.cos(t), sp.sin(t))
+    )
+    assert curvature(curve, parameter="t", at=0) == (-1, 0)
+    assert curvature(serialized, parameter="t", at=0) == (-1, 0)
+    assert vectors.curvature(curve, t=0) == (-1, 0)
+
+
+def test_curvature_binding_selects_parameter_among_other_symbols() -> None:
+    a, t = sp.symbols("a t")
+    curve = (a * sp.cos(t), a * sp.sin(t))
+    assert curvature(curve, t=0) == curvature(curve, parameter=t, at=0)
+    with pytest.raises(ValueError, match="Cannot infer a curve parameter"):
+        curvature(curve)
+
+
+def test_curvature_accepts_first_derivative_directly() -> None:
+    t = sp.Symbol("t")
+    curve = (t**2, t**3)
+    assert curvature(dr=(2 * t, 3 * t**2), at=1) == curvature(curve, at=1)
+    assert curvature(dr=sp.Tuple(1, 2, 3)) == (0, 0, 0)
+    assert curvature(dr=(0, 0)) is None
+    assert curvature(dr=(2 * t, 3 * t**2), parameter=t, at=0) is None
+
+
+def test_curvature_requires_either_curve_or_first_derivative() -> None:
+    t = sp.Symbol("t")
+    with pytest.raises(TypeError, match="exactly one"):
+        curvature()  # pyright: ignore[reportCallIssue]
+    with pytest.raises(TypeError, match="exactly one"):
+        curvature((t, t**2), dr=(1, 2 * t))  # pyright: ignore[reportArgumentType]
+
+
+def test_curvature_rejects_mixed_or_multiple_bindings() -> None:
+    t = sp.Symbol("t")
+    curve = (sp.cos(t), sp.sin(t))
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, parameter=t, t=0)
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, at=0, t=0)
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, t=0, s=1)
+
+
+def test_curvature_returns_none_when_undefined() -> None:
+    t = sp.Symbol("t")
+    assert curvature((1, 2)) is None
+    assert curvature((t**2, t**3), parameter=t, at=0) is None
+    assert curvature((sp.sqrt(t), t), parameter=t, at=0) is None
+    assert curvature((t**2, t**3), parameter=t, at=1) == (
+        -sp.Rational(18, 169),
+        sp.Rational(12, 169),
+    )
+
+
+def test_curvature_rejects_empty_curve() -> None:
+    with pytest.raises(ValueError, match="nonempty vector"):
+        curvature((), parameter="t")
+    with pytest.raises(ValueError, match="nonempty vector"):
+        curvature(dr=(), parameter="t")
+
+
+def test_curvature_rejects_ambiguous_parameter_name() -> None:
+    t = sp.Symbol("t")
+    real_t = sp.Symbol("t", real=True)
+    with pytest.raises(ValueError, match="multiple curve symbols"):
+        curvature((t, real_t), parameter="t")
 
 
 @pytest.mark.parametrize(
