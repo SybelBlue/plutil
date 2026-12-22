@@ -538,33 +538,76 @@ def normal(surface: ExprInput, *, at: VectorInput | None = None) -> Vector:
     )
 
 
+@overload
 def curvature(
     curve: VectorInput,
     *,
-    parameter: Variable,
+    dr: None = None,
+    parameter: Variable | None = None,
     at: ExprInput | None = None,
     simplify: bool = True,
+    **point: ExprInput,
+) -> Vector | None: ...
+@overload
+def curvature(
+    *,
+    dr: VectorInput,
+    curve: None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
+) -> Vector | None: ...
+def curvature(
+    curve: VectorInput | None = None,
+    *,
+    dr: VectorInput | None = None,
+    parameter: Variable | None = None,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+    **point: ExprInput,
 ) -> Vector | None:
     """Return the curvature vector of a parametric curve, if defined.
 
     For a real curve ``r``, compute ``dT/ds`` in any positive dimension,
     where ``T`` is the unit tangent and ``s`` is arc length. Equivalently,
     the result is ``(r'' - r' * (r'·r'') / (r'·r')) / (r'·r')``.
-    ``at`` evaluates the derivatives at a parameter value before computing
-    the vector. Return ``None`` when the velocity has zero squared length or
-    a derivative is non-finite at ``at``. Set ``simplify=False`` to preserve
-    the unsimplified formula.
+    Pass either the curve ``r`` or its first derivative ``dr``. Infer the
+    parameter from the sole free symbol of the chosen input, name it with
+    ``parameter``, or bind it to a value with a keyword such as ``t=0``.
+    ``parameter=t, at=0`` also evaluates at a value. Other free symbols act
+    as constants. Return ``None`` when the velocity has zero squared length
+    or a derivative is non-finite at the evaluation point. Set
+    ``simplify=False`` to preserve the unsimplified formula.
 
     Raises:
-        ValueError: If the curve is empty or its parameter name is ambiguous.
+        TypeError: If both ``curve`` and ``dr`` are given, neither is given,
+            a keyword binding is combined with ``parameter`` or ``at``, or
+            more than one parameter is bound.
+        ValueError: If the chosen vector is empty or its parameter cannot be
+            inferred unambiguously.
     """
-    components = _sympify_vector(curve)
+    if curve is None:
+        if dr is None:
+            raise TypeError("Pass exactly one of `curve` or `dr`")
+        components = _sympify_vector(dr)
+    else:
+        if dr is not None:
+            raise TypeError("Pass exactly one of `curve` or `dr`")
+        components = _sympify_vector(curve)
     if not components:
-        raise ValueError("curvature vector requires a nonempty curve")
+        raise ValueError("curvature requires a nonempty vector")
+
+    if point:
+        if parameter is not None or at is not None or len(point) != 1:
+            raise TypeError(
+                "Bind exactly one curve parameter, without `parameter` or `at`"
+            )
+        ((parameter, at),) = point.items()
 
     if isinstance(parameter, sp.Symbol):
         variable = parameter
-    else:
+    elif isinstance(parameter, str):
         matches = {
             symbol
             for component in components
@@ -576,9 +619,20 @@ def curvature(
                 f"multiple curve symbols share parameter name {parameter!r}"
             )
         variable = next(iter(matches), var_to_symbol(parameter))
+    else:
+        symbols = {
+            symbol for component in components for symbol in component.free_symbols
+        }
+        if len(symbols) > 1:
+            raise ValueError("Cannot infer a curve parameter. Use `parameter=`.")
+        variable = next(iter(symbols), sp.Dummy("t"))
 
-    velocity = tuple(
-        require_expr(sp.diff(component, variable)) for component in components
+    velocity = (
+        components
+        if dr is not None
+        else tuple(
+            require_expr(sp.diff(component, variable)) for component in components
+        )
     )
     acceleration = tuple(
         require_expr(sp.diff(component, variable)) for component in velocity

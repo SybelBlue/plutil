@@ -253,27 +253,35 @@ wrong dimension raise `ValueError`.
 
 ## Curvature vectors
 
-`curvature(curve, *, parameter, at=None)` returns the change in unit
-tangent per unit arc length for a real parametric curve. It works in any
-positive dimension and returns a tuple with one component per curve coordinate.
-The parameter may be a name or a SymPy symbol. Pass `at` to evaluate the
-curvature vector at a parameter value.
+`curvature(curve, *, parameter=None, at=None, **point)` or
+`curvature(*, dr, parameter=None, at=None, **point)` returns the change in
+unit tangent per unit arc length for a real parametric curve. Use `dr` when
+its first derivative is already known. The function works in any positive
+dimension and returns a tuple with one component per coordinate.
+The parameter is inferred when the chosen input has exactly one free symbol.
+Use `parameter` as a name or SymPy symbol when other symbols act as constants.
+To evaluate at a parameter value, bind it by name (such as `t=0`) or pass
+`parameter=t, at=0`.
 
 ```python
 import sympy as sp
 from plutil import vectors
 
 t = sp.Symbol("t")
-vectors.curvature((sp.cos(t), sp.sin(t)), parameter=t)
+vectors.curvature((sp.cos(t), sp.sin(t)))
 # -> (-cos(t), -sin(t))
-vectors.curvature((sp.cos(t), sp.sin(t), t), parameter=t, at=0)
+vectors.curvature((sp.cos(t), sp.sin(t), t), t=0)
 # -> (-1/2, 0, 0)
+vectors.curvature(dr=(-sp.sin(t), sp.cos(t)), t=0)
+# -> (-1, 0)
 ```
 
-The curve must be nonempty. The function returns `None` when speed is zero or
-a derivative is nonfinite at the requested parameter value. An empty curve or
-ambiguous parameter name raises `ValueError`. `simplify=False` skips final
-simplification of the components.
+Pass either `curve` or `dr`, and make it nonempty. The function returns `None`
+when speed is zero or a derivative is nonfinite at the requested parameter
+value. An empty input or ambiguous parameter raises `ValueError`. Bind exactly
+one parameter when using the keyword form; it cannot be combined with
+`parameter` or `at`.
+`simplify=False` skips final simplification of the components.
 
 ## Affine parametric lines
 

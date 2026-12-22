@@ -620,15 +620,21 @@ def test_normal_rejects_a_constant_surface_or_wrong_point_dimension() -> None:
 
 def test_curvature_of_circle_and_helix() -> None:
     t = sp.Symbol("t")
-    assert curvature((sp.cos(t), sp.sin(t)), parameter=t) == (
+    assert curvature((sp.cos(t), sp.sin(t))) == (
         -sp.cos(t),
         -sp.sin(t),
     )
-    assert curvature((sp.cos(t), sp.sin(t), t), parameter=t, at=0) == (
+    assert curvature((sp.cos(t), sp.sin(t), t), t=0) == (
         -sp.Rational(1, 2),
         0,
         0,
     )
+    assert curvature((sp.cos(t), sp.sin(t), t), at=0) == (
+        -sp.Rational(1, 2),
+        0,
+        0,
+    )
+    assert curvature(dr=(-sp.sin(t), sp.cos(t)), t=0) == (-1, 0)
 
 
 def test_curvature_supports_higher_and_lower_dimensions() -> None:
@@ -652,12 +658,48 @@ def test_curvature_accepts_assumed_symbols_and_serialized_components() -> None:
     )
     assert curvature(curve, parameter="t", at=0) == (-1, 0)
     assert curvature(serialized, parameter="t", at=0) == (-1, 0)
-    assert vectors.curvature(curve, parameter="t", at=0) == (-1, 0)
+    assert vectors.curvature(curve, t=0) == (-1, 0)
+
+
+def test_curvature_binding_selects_parameter_among_other_symbols() -> None:
+    a, t = sp.symbols("a t")
+    curve = (a * sp.cos(t), a * sp.sin(t))
+    assert curvature(curve, t=0) == curvature(curve, parameter=t, at=0)
+    with pytest.raises(ValueError, match="Cannot infer a curve parameter"):
+        curvature(curve)
+
+
+def test_curvature_accepts_first_derivative_directly() -> None:
+    t = sp.Symbol("t")
+    curve = (t**2, t**3)
+    assert curvature(dr=(2 * t, 3 * t**2), at=1) == curvature(curve, at=1)
+    assert curvature(dr=sp.Tuple(1, 2, 3)) == (0, 0, 0)
+    assert curvature(dr=(0, 0)) is None
+    assert curvature(dr=(2 * t, 3 * t**2), parameter=t, at=0) is None
+
+
+def test_curvature_requires_either_curve_or_first_derivative() -> None:
+    t = sp.Symbol("t")
+    with pytest.raises(TypeError, match="exactly one"):
+        curvature()  # pyright: ignore[reportCallIssue]
+    with pytest.raises(TypeError, match="exactly one"):
+        curvature((t, t**2), dr=(1, 2 * t))  # pyright: ignore[reportArgumentType]
+
+
+def test_curvature_rejects_mixed_or_multiple_bindings() -> None:
+    t = sp.Symbol("t")
+    curve = (sp.cos(t), sp.sin(t))
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, parameter=t, t=0)
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, at=0, t=0)
+    with pytest.raises(TypeError, match="Bind exactly one curve parameter"):
+        curvature(curve, t=0, s=1)
 
 
 def test_curvature_returns_none_when_undefined() -> None:
     t = sp.Symbol("t")
-    assert curvature((1, 2), parameter=t) is None
+    assert curvature((1, 2)) is None
     assert curvature((t**2, t**3), parameter=t, at=0) is None
     assert curvature((sp.sqrt(t), t), parameter=t, at=0) is None
     assert curvature((t**2, t**3), parameter=t, at=1) == (
@@ -667,8 +709,10 @@ def test_curvature_returns_none_when_undefined() -> None:
 
 
 def test_curvature_rejects_empty_curve() -> None:
-    with pytest.raises(ValueError, match="nonempty curve"):
+    with pytest.raises(ValueError, match="nonempty vector"):
         curvature((), parameter="t")
+    with pytest.raises(ValueError, match="nonempty vector"):
+        curvature(dr=(), parameter="t")
 
 
 def test_curvature_rejects_ambiguous_parameter_name() -> None:
