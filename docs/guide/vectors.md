@@ -143,7 +143,7 @@ as constant parameters.
 from plutil import vectors
 from sympy.abc import x, y, z
 
-field = (x*y, y*z, z*x)
+field = (x * y, y * z, z * x)
 vectors.curl(field)  # -> (-y, -z, -x)
 vectors.divergence(field)  # -> x + y + z
 vectors.curl((-y, x, 0))  # -> (0, 0, 2)
