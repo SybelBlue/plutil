@@ -538,6 +538,78 @@ def normal(surface: ExprInput, *, at: VectorInput | None = None) -> Vector:
     )
 
 
+def curvature(
+    curve: VectorInput,
+    *,
+    parameter: Variable,
+    at: ExprInput | None = None,
+    simplify: bool = True,
+) -> Vector | None:
+    """Return the curvature vector of a parametric curve, if defined.
+
+    For a real curve ``r``, compute ``dT/ds`` in any positive dimension,
+    where ``T`` is the unit tangent and ``s`` is arc length. Equivalently,
+    the result is ``(r'' - r' * (r'·r'') / (r'·r')) / (r'·r')``.
+    ``at`` evaluates the derivatives at a parameter value before computing
+    the vector. Return ``None`` when the velocity has zero squared length or
+    a derivative is non-finite at ``at``. Set ``simplify=False`` to preserve
+    the unsimplified formula.
+
+    Raises:
+        ValueError: If the curve is empty or its parameter name is ambiguous.
+    """
+    components = _sympify_vector(curve)
+    if not components:
+        raise ValueError("curvature vector requires a nonempty curve")
+
+    if isinstance(parameter, sp.Symbol):
+        variable = parameter
+    else:
+        matches = {
+            symbol
+            for component in components
+            for symbol in component.free_symbols
+            if isinstance(symbol, sp.Symbol) and symbol.name == parameter
+        }
+        if len(matches) > 1:
+            raise ValueError(
+                f"multiple curve symbols share parameter name {parameter!r}"
+            )
+        variable = next(iter(matches), var_to_symbol(parameter))
+
+    velocity = tuple(
+        require_expr(sp.diff(component, variable)) for component in components
+    )
+    acceleration = tuple(
+        require_expr(sp.diff(component, variable)) for component in velocity
+    )
+    if at is not None:
+        value = _input_to_expr(at)
+        velocity = tuple(
+            require_expr(component.subs(variable, value)) for component in velocity
+        )
+        acceleration = tuple(
+            require_expr(component.subs(variable, value)) for component in acceleration
+        )
+        if any(
+            component.has(sp.nan, sp.oo, -sp.oo, sp.zoo)
+            for component in (*velocity, *acceleration)
+        ):
+            return None
+
+    speed_squared = _dot_product(velocity, velocity)
+    if eq(speed_squared, sp.S.Zero):
+        return None
+    tangent_acceleration = _dot_product(velocity, acceleration)
+    return tuple(
+        _finish(
+            (speed_squared * second - tangent_acceleration * first) / speed_squared**2,
+            simplify,
+        )
+        for first, second in builtins.zip(velocity, acceleration)
+    )
+
+
 def is_zero(vector: VectorInput) -> bool:
     """Return whether ``vector`` is a nonempty zero vector.
 

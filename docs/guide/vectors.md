@@ -251,6 +251,30 @@ The surface and point may use the same parsed or serialized symbolic input
 forms as the other vector helpers. A constant expression and a point of the
 wrong dimension raise `ValueError`.
 
+## Curvature vectors
+
+`curvature(curve, *, parameter, at=None)` returns the change in unit
+tangent per unit arc length for a real parametric curve. It works in any
+positive dimension and returns a tuple with one component per curve coordinate.
+The parameter may be a name or a SymPy symbol. Pass `at` to evaluate the
+curvature vector at a parameter value.
+
+```python
+import sympy as sp
+from plutil import vectors
+
+t = sp.Symbol("t")
+vectors.curvature((sp.cos(t), sp.sin(t)), parameter=t)
+# -> (-cos(t), -sin(t))
+vectors.curvature((sp.cos(t), sp.sin(t), t), parameter=t, at=0)
+# -> (-1/2, 0, 0)
+```
+
+The curve must be nonempty. The function returns `None` when speed is zero or
+a derivative is nonfinite at the requested parameter value. An empty curve or
+ambiguous parameter name raises `ValueError`. `simplify=False` skips final
+simplification of the components.
+
 ## Affine parametric lines
 
 `same_parametric_line(left, right, *, parameter)` checks
