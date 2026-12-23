@@ -16,6 +16,7 @@ from plutil.calculus import (
     derivative_,
     differential,
     extrema,
+    gradient,
     implicit_derivative,
     integrate,
     integrate_,
@@ -137,6 +138,44 @@ def test_derivative_vector_unevaluated_and_partial():
 def test_derivative_vector_rejects_empty_variable_sequence():
     with pytest.raises(ValueError, match="at least one variable"):
         derivative((x, x**2), d=())
+
+
+def test_gradient_returns_ordered_vector():
+    expression = x**2 * y + y**2
+
+    assert gradient(expression) == (2 * x * y, x**2 + 2 * y)
+    assert gradient(expression, d=("y", x)) == (x**2 + 2 * y, 2 * x * y)
+    assert gradient(3, d=(x, y)) == (0, 0)
+
+
+def test_gradient_evaluates_at_vector_and_keyword_points():
+    expression = x**2 * y + y**2
+    json_point = tuple(pl.sympy_to_json(sympy.Integer(value)) for value in (2, 3))
+
+    assert gradient(expression, d=(y, x), at=sympy.Tuple(2, 3)) == (13, 12)
+    assert gradient(pl.sympy_to_json(expression), at=json_point) == (12, 10)
+    assert gradient(expression, x=2, y=3) == (12, 10)
+    assert gradient(expression, x=2) == (4 * y, 4 + 2 * y)
+    assert gradient(expression, x=y, y=x) == (2 * x * y, y**2 + 2 * x)
+
+
+def test_gradient_preserves_symbol_assumptions():
+    positive_x = sympy.Symbol("x", positive=True)
+
+    assert gradient(positive_x**2, d="x", x=2) == (4,)
+
+
+def test_gradient_rejects_invalid_variables_and_points():
+    with pytest.raises(ValueError, match="at least one variable"):
+        gradient(3)
+    with pytest.raises(ValueError, match="at least one variable"):
+        gradient(x, d=())
+    with pytest.raises(ValueError, match="distinct names"):
+        gradient(x + y, d=(x, "x"))
+    with pytest.raises(ValueError, match="point dimension"):
+        gradient(x + y, at=(1,))
+    with pytest.raises(ValueError, match="either `at` or point keywords"):
+        gradient(x + y, at=(1, 2), x=1)
 
 
 def test_parametric_derivative_of_curve_coordinate():

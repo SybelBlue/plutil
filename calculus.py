@@ -105,6 +105,70 @@ def derivative_(*, d: OneOrMore[Variable], evaluate: bool = True) -> _CalculusOp
     return partial(derivative, d=d, evaluate=evaluate)
 
 
+def gradient(
+    f: ExprInput,
+    *,
+    d: OneOrMore[Variable] | None = None,
+    at: VectorInput | None = None,
+    **point: ExprInput,
+) -> Vector:
+    """Return the vector of first partial derivatives of ``f``.
+
+    Components follow ``d`` in the order supplied. When ``d`` is omitted,
+    they follow the canonical order of the free symbols in ``f``. Use ``at``
+    for a vector of coordinates in that order, or keyword bindings such as
+    ``x=1, y=2`` to substitute selected variables.
+
+    Raises:
+        ValueError: If there are no variables, variable names repeat, ``at``
+            has the wrong dimension, or both point forms are supplied.
+    """
+    expression = _input_to_expr(f)
+    variables = (
+        tuple(
+            sorted(
+                (
+                    symbol
+                    for symbol in expression.free_symbols
+                    if isinstance(symbol, sympy.Symbol)
+                ),
+                key=lambda symbol: symbol.sort_key(),
+            )
+        )
+        if d is None
+        else tuple(
+            variable
+            if isinstance(variable, sympy.Symbol)
+            else _resolve_symbol(expression, variable)
+            for variable in _normalize_one_or_more(d)
+        )
+    )
+    if not variables:
+        raise ValueError("gradient requires at least one variable")
+    if len({variable.name for variable in variables}) != len(variables):
+        raise ValueError("gradient variables must have distinct names")
+    if at is not None and point:
+        raise ValueError("provide either `at` or point keywords, not both")
+
+    result = tuple(
+        require_expr(sympy.diff(expression, variable)) for variable in variables
+    )
+    if at is not None:
+        coordinates = _sympify_vector(at)
+        if len(coordinates) != len(variables):
+            raise ValueError("point dimension must match gradient variables")
+        substitutions = tuple(zip(variables, coordinates, strict=True))
+    else:
+        substitutions = tuple(
+            (_resolve_symbol(expression, name), _input_to_expr(value))
+            for name, value in point.items()
+        )
+    return tuple(
+        require_expr(component.subs(substitutions, simultaneous=True))
+        for component in result
+    )
+
+
 def parametric_derivative(
     f_t: ExprInput,
     *,
