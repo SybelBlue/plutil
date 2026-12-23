@@ -59,6 +59,22 @@ The callable returned by `derivative_` also accepts vector inputs.
 calculus.derivative((x**3, x**2), d=x)  # -> (3*x**2, 2*x)
 ```
 
+### `gradient(f, *, d=None, at=None, **point) -> Vector`
+
+Return the tuple of first partial derivatives of a scalar expression. By
+default, components follow the canonical order of the expression's free
+symbols. Use `d` to choose variables and their order. Supply a coordinate
+vector with `at=`, or bind variables by keyword. Keyword bindings can be
+partial; `at` and keyword bindings cannot be combined.
+
+```python
+from sympy.abc import x, y
+
+calculus.gradient(x**2 * y + y**2)  # -> (2*x*y, x**2 + 2*y)
+calculus.gradient(x**2 * y + y**2, d=(y, x), at=(2, 3))  # -> (13, 12)
+calculus.gradient(x**2 * y + y**2, x=2)  # -> (4*y, 2*y + 4)
+```
+
 ### `differential(f, *, d, evaluate=True) -> Expr`
 
 Compute the total differential of a scalar expression over the variables in
