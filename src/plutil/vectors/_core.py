@@ -11,6 +11,7 @@ from typing import Literal, TypeIs, cast, overload
 
 import prairielearn as pl
 import sympy as sp
+from sympy.matrices.exceptions import NonInvertibleMatrixError
 
 from ..common import (
     ExprInput,
@@ -28,6 +29,8 @@ type VectorLike = Sequence[ExprLike] | sp.Tuple
 type VectorInput = Sequence[ExprInput] | sp.Tuple
 type _IndexedRow = tuple[int, *tuple[sp.Expr, ...]]
 type _ExpressionComparison = Callable[[sp.Expr, sp.Expr], bool]
+
+_MISSING_BASIS_INDEX = object()
 
 
 def _validate_dimension(n: int) -> None:
@@ -117,17 +120,24 @@ def one(n: int) -> Vector:
     return vec(1) * n
 
 
-def basis(i: int, *, n: int) -> Vector:
-    """Return standard basis vector ``i`` in ``n`` dimensions.
+@overload
+def basis(*, n: int) -> tuple[Vector, ...]: ...
+@overload
+def basis(i: int, *, n: int) -> Vector: ...
+def basis(i: object = _MISSING_BASIS_INDEX, *, n: int) -> Vector | tuple[Vector, ...]:
+    """Return a standard basis vector or the full standard basis.
 
     The index is zero-based: ``basis(0, n=3)`` returns ``(1, 0, 0)``.
-    Components are SymPy zeros except for a SymPy one at index ``i``.
+    Omit ``i`` to get all ``n`` standard basis vectors in index order.
+    Components are SymPy zeros except for a SymPy one at each vector's index.
 
     Raises:
         TypeError: If ``n`` or ``i`` is not a Python integer or is a boolean.
         ValueError: If ``n`` is not positive or ``i`` is outside ``[0, n)``.
     """
     _validate_dimension(n)
+    if i is _MISSING_BASIS_INDEX:
+        return tuple(basis(index, n=n) for index in range(n))
     if isinstance(i, bool) or not isinstance(i, int):
         raise TypeError("i must be a Python integer")
     if not 0 <= i < n:
@@ -137,6 +147,68 @@ def basis(i: int, *, n: int) -> Vector:
 
 def _sympify_vector(vector: Iterable[object]) -> Vector:
     return tuple(_input_to_expr(pl.from_json(component)) for component in vector)
+
+
+def _basis_matrix(
+    vectors: Sequence[VectorInput] | sp.Tuple,
+    *,
+    dimension: int,
+    name: str,
+) -> sp.Matrix:
+    if len(vectors) != dimension:
+        raise ValueError(f"{name} must contain exactly {dimension} vectors")
+    columns: list[Vector] = []
+    for vector in vectors:
+        if not _is_vector_input(vector):
+            raise ValueError(f"each {name} vector must have {dimension} components")
+        columns.append(_sympify_vector(vector))
+    if any(len(column) != dimension for column in columns):
+        raise ValueError(f"each {name} vector must have {dimension} components")
+    matrix = sp.Matrix.hstack(*(sp.Matrix(column) for column in columns))
+    if _is_zero_expr(matrix.det()):
+        raise ValueError(f"{name} vectors must be linearly independent")
+    return matrix
+
+
+def change_basis(
+    coords: VectorInput,
+    /,
+    *,
+    source: Sequence[VectorInput] | sp.Tuple | None = None,
+    target: Sequence[VectorInput] | sp.Tuple | None = None,
+) -> Vector:
+    """Convert coordinates from ``source`` to ``target``.
+
+    Basis vectors are ordered columns in standard coordinates. An omitted
+    basis means the standard basis; omitting both returns parsed ``coords``.
+    A symbolic basis determinant is accepted unless it is identically zero.
+
+    Raises:
+        ValueError: If ``coords`` is empty or a supplied basis is the wrong
+            shape or linearly dependent.
+    """
+    coordinates = _sympify_vector(coords)
+    if not coordinates:
+        raise ValueError("change_basis requires nonempty coordinates")
+    if source is None and target is None:
+        return coordinates
+
+    dimension = len(coordinates)
+    source_matrix = (
+        sp.eye(dimension)
+        if source is None
+        else _basis_matrix(source, dimension=dimension, name="source basis")
+    )
+    target_matrix = (
+        sp.eye(dimension)
+        if target is None
+        else _basis_matrix(target, dimension=dimension, name="target basis")
+    )
+    try:
+        converted = target_matrix.LUsolve(source_matrix * sp.Matrix(coordinates))
+    except NonInvertibleMatrixError as exc:
+        raise ValueError("target basis vectors must be linearly independent") from exc
+    return tuple(converted)
 
 
 @overload
@@ -228,9 +300,21 @@ def div(first: ExprInput | VectorInput, /, *rest: ExprInput | VectorInput) -> Ve
 def _is_zero_vector(
     vector: Vector,
     *,
-    compare: _ExpressionComparison = eq,
+    compare: _ExpressionComparison | None = None,
 ) -> bool:
+    """Use fast zero facts by default; pass a comparator for other semantics."""
+    if compare is None:
+        return (
+            bool(vector)
+            and not any(component.is_zero is False for component in vector)
+            and all(_is_zero_expr(component) for component in vector)
+        )
     return bool(vector) and all(compare(component, sp.S.Zero) for component in vector)
+
+
+def _is_zero_expr(expression: sp.Expr) -> bool:
+    is_zero = expression.is_zero
+    return is_zero if is_zero is not None else eq(expression, sp.S.Zero)
 
 
 def _same_nonzero_dimension(
@@ -276,7 +360,7 @@ def _projection_products(v: Vector, onto: Vector) -> tuple[sp.Expr, sp.Expr]:
     if not _same_nonzero_dimension(v, onto):
         raise ValueError("projection requires nonempty vectors of equal dimension")
     squared_length = _dot_product(onto, onto)
-    if eq(squared_length, sp.S.Zero):
+    if _is_zero_expr(squared_length):
         raise ValueError(
             "projection direction must have a nonzero dot product with itself"
         )
@@ -727,7 +811,7 @@ def is_zero(vector: VectorInput) -> bool:
     An empty component sequence is not considered a vector and returns
     ``False``.
     """
-    return _is_zero_vector(_sympify_vector(vector))
+    return _is_zero_vector(_sympify_vector(vector), compare=eq)
 
 
 def _have_valid_directions(vectors: tuple[Vector, ...]) -> bool:
@@ -735,13 +819,13 @@ def _have_valid_directions(vectors: tuple[Vector, ...]) -> bool:
     return (
         dimension > 0
         and all(len(vector) == dimension for vector in vectors)
-        and not any(_is_zero_vector(vector) for vector in vectors)
+        and not any(_is_zero_vector(vector, compare=eq) for vector in vectors)
     )
 
 
 def _parallel_directions(left: Vector, right: Vector) -> bool:
     if len(left) == 3:
-        return _is_zero_vector(_cross_product(left, right))
+        return _is_zero_vector(_cross_product(left, right), compare=eq)
     return all(
         eq(left[i] * right[j], left[j] * right[i])
         for i in range(len(left))
@@ -784,6 +868,41 @@ def are_orthogonal(
     )
 
 
+def orthogonalize(*vecs: VectorInput) -> tuple[Vector, ...]:
+    """Return a non-normalized orthogonal basis for the supplied vectors.
+
+    Use the bilinear dot product of :func:`dot`, preserving input order while
+    omitting zero and linearly dependent vectors. No inputs return ``()``.
+
+    Raises:
+        ValueError: If a vector is empty, dimensions differ, or a nonzero
+            direction has a zero dot product with itself.
+    """
+    if not vecs:
+        return ()
+
+    directions = tuple(_sympify_vector(vector) for vector in vecs)
+    dimension = len(directions[0])
+    if not dimension or any(len(vector) != dimension for vector in directions):
+        raise ValueError(
+            "orthogonalization requires nonempty vectors of equal dimension"
+        )
+
+    result: list[Vector] = []
+    for direction in directions:
+        if _is_zero_vector(direction):
+            continue
+        remainder = direction
+        for prior in result:
+            remainder = reject(remainder, prior)
+        if _is_zero_vector(remainder):
+            continue
+        if _is_zero_expr(_dot_product(remainder, remainder)):
+            raise ValueError("orthogonalization requires nonzero self-dot products")
+        result.append(remainder)
+    return tuple(result)
+
+
 @wraps(are_orthogonal)
 def is_perp(
     left: VectorInput,
@@ -803,7 +922,7 @@ def hat(v: VectorInput) -> Vector:
         ValueError: If ``v`` is empty.
     """
     vector = _sympify_vector(v)
-    if _is_zero_vector(vector):
+    if _is_zero_vector(vector, compare=eq):
         return vector
     magnitude = sp.sqrt(dot(vector, vector))
     return tuple(component / magnitude for component in vector)
@@ -817,6 +936,11 @@ def hatnorm(v: VectorInput) -> tuple[Vector, sp.Expr]:
     """
     vector = _sympify_vector(v)
     return hat(vector), norm(vector)
+
+
+def orthonormalize(*vecs: VectorInput) -> tuple[Vector, ...]:
+    """Apply :func:`hat` to each vector returned by :func:`orthogonalize`."""
+    return tuple(hat(vector) for vector in orthogonalize(*vecs))
 
 
 def perphat(v: VectorInput) -> Vector:

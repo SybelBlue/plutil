@@ -10,6 +10,7 @@ from plutil.vectors import (
     are_orthogonal,
     are_parallel,
     basis,
+    change_basis,
     cross,
     crosshat,
     curl,
@@ -23,6 +24,8 @@ from plutil.vectors import (
     kappa,
     normal,
     one,
+    orthogonalize,
+    orthonormalize,
     perp,
     perphat,
     same_parametric_line,
@@ -154,6 +157,11 @@ def test_basis_returns_symbolic_orthonormal_vectors(n: int) -> None:
             assert dot(vector, other) == int(i == j)
 
 
+@pytest.mark.parametrize("n", [1, 2, 5])
+def test_basis_without_index_returns_full_standard_basis(n: int) -> None:
+    assert basis(n=n) == tuple(basis(i, n=n) for i in range(n))
+
+
 @pytest.mark.parametrize("constructor", [zero, one, partial(basis, i=0)])
 @pytest.mark.parametrize("n", [0, -1, -5])
 def test_vector_constructors_reject_nonpositive_dimensions(constructor, n) -> None:
@@ -190,6 +198,57 @@ def test_basis_rejects_out_of_range_indices(n: int, i: int) -> None:
 def test_basis_rejects_noninteger_indices(i) -> None:
     with pytest.raises(TypeError, match="i must be a Python integer"):
         basis(i, n=3)
+
+
+def test_change_basis_with_standard_defaults_and_round_trip() -> None:
+    diagonal = ((1, 1), (1, -1))
+
+    assert change_basis((2, 3)) == (2, 3)
+    assert change_basis((2, 3), source=diagonal) == (5, -1)
+    assert change_basis((5, -1), target=diagonal) == (2, 3)
+    assert change_basis((2, 3), source=diagonal, target=diagonal) == (2, 3)
+    assert change_basis((2, 3), source=diagonal, target=((2, 0), (0, 1))) == (
+        sp.Rational(5, 2),
+        -1,
+    )
+
+
+def test_change_basis_supports_one_dimension_and_symbolic_components() -> None:
+    x = sp.Symbol("x")
+    symbolic = ((x, 0), (0, 1))
+
+    assert change_basis((3,), source=((2,),), target=((6,),)) == (1,)
+    assert change_basis((2, 3), source=symbolic) == (2 * x, 3)
+    assert change_basis((2, 3), target=symbolic) == (2 / x, 3)
+    assert change_basis((pl.sympy_to_json(x), 1), target=symbolic) == (1, 1)
+
+
+def test_change_basis_accepts_sympy_tuple_bases() -> None:
+    diagonal = sp.Tuple(sp.Tuple(1, 1), sp.Tuple(1, -1))
+
+    assert change_basis(sp.Tuple(2, 3), source=diagonal) == (5, -1)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"source": ()}, "exactly 2 vectors"),
+        ({"target": ((1, 0),)}, "exactly 2 vectors"),
+        ({"source": (1, (0, 1))}, "2 components"),
+        ({"source": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"target": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"source": ((1, 2), (2, 4))}, "linearly independent"),
+        ({"target": ((1, 2), (2, 4))}, "linearly independent"),
+    ],
+)
+def test_change_basis_rejects_invalid_bases(kwargs, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        change_basis((0, 0), **kwargs)
+
+
+def test_change_basis_rejects_empty_coordinates() -> None:
+    with pytest.raises(ValueError, match="nonempty coordinates"):
+        change_basis(())
 
 
 def test_zip_broadcasts_symbolic_scalars_and_groups_components() -> None:
@@ -837,6 +896,64 @@ def test_are_orthogonal_uses_symbolic_equality() -> None:
 )
 def test_are_orthogonal_rejects_invalid_or_nonorthogonal_vectors(left, right) -> None:
     assert not are_orthogonal(left, right)
+
+
+def test_orthogonalize_omits_zero_and_dependent_vectors() -> None:
+    result = orthogonalize((0, 0), (1, 1), (2, 2), (0, 1), (0, 0))
+
+    assert result == ((1, 1), (sp.Rational(-1, 2), sp.Rational(1, 2)))
+    assert are_orthogonal(*result)
+    assert sp.Matrix.hstack(*(sp.Matrix(vector) for vector in result)).rank() == 2
+    assert orthogonalize() == ()
+    assert orthogonalize((0, 0), (0, 0)) == ()
+
+
+def test_orthogonalize_accepts_symbolic_and_serialized_components() -> None:
+    x = sp.Symbol("x")
+    result = orthogonalize((pl.sympy_to_json(x), 1), sp.Tuple(1, 0))
+
+    assert result[0] == (x, 1)
+    assert len(result) == 2
+    assert are_orthogonal(*result)
+    assert all(
+        not component.has(sp.conjugate(x)) for vector in result for component in vector
+    )
+
+
+def test_orthogonalize_detects_symbolic_zero_and_dependence() -> None:
+    x = sp.Symbol("x")
+    identity = sp.Add(sp.sin(x) ** 2, sp.cos(x) ** 2, -1, evaluate=False)
+
+    assert orthogonalize((identity, 0), (x, 1), (2 * x, 2)) == ((x, 1),)
+
+
+def test_orthogonalize_uses_bilinear_dot_for_complex_components() -> None:
+    result = orthogonalize((1, sp.I / 2), (1, 0))
+
+    assert result == ((1, sp.I / 2), (-sp.Rational(1, 3), -2 * sp.I / 3))
+    assert are_orthogonal(*result)
+
+
+@pytest.mark.parametrize("vecs", [((),), ((1, 2), (1, 2, 3)), ((0, 0), (1, 2, 3))])
+def test_orthogonalize_rejects_invalid_dimensions(vecs) -> None:
+    with pytest.raises(ValueError, match="nonempty vectors of equal dimension"):
+        orthogonalize(*vecs)
+
+
+def test_orthogonalize_rejects_nonzero_zero_self_dot() -> None:
+    with pytest.raises(ValueError, match="nonzero self-dot products"):
+        orthogonalize((1, sp.I))
+
+
+def test_orthonormalize_applies_hat_to_orthogonalized_vectors() -> None:
+    inputs = ((0, 0), (3, 0), (6, 0), (3, 4))
+    result = orthonormalize(*inputs)
+
+    assert result == ((1, 0), (0, 1))
+    assert result == tuple(hat(vector) for vector in orthogonalize(*inputs))
+    assert are_orthogonal(*result)
+    assert all(dot(vector, vector) == 1 for vector in result)
+    assert orthonormalize() == ()
 
 
 def test_equivalent_affine_lines_accept_two_dimensional_shift_and_reversal() -> None:

@@ -33,9 +33,10 @@ vectors.vec(rand.factory(rand.int, -5, 5), n=3)  # Three independent random draw
 
 `zero(n)` and `one(n)` return the all-zero and all-ones vectors in `n`
 dimensions. `basis(i, *, n)` returns one standard basis vector with a one at
-zero-based index `i`. All constructors return native tuples of SymPy
-expressions. `zero(n)` and `one(n)` are conveniences for `vec(0, n=n)` and
-`vec(1, n=n)`.
+zero-based index `i`; `basis(n=n)` returns all `n` standard basis vectors in
+index order. Each vector is a native tuple of SymPy expressions, and a full
+basis is a tuple of those vectors. `zero(n)` and `one(n)` are conveniences for
+`vec(0, n=n)` and `vec(1, n=n)`.
 
 ```python
 from plutil import vectors
@@ -44,6 +45,7 @@ vectors.zero(3)  # -> (0, 0, 0)
 vectors.one(3)  # -> (1, 1, 1)
 vectors.basis(0, n=3)  # -> (1, 0, 0)
 vectors.basis(2, n=3)  # -> (0, 0, 1)
+vectors.basis(n=2)  # -> ((1, 0), (0, 1))
 ```
 
 Dimensions must be positive, and basis indices must satisfy `0 <= i < n`;
@@ -52,6 +54,28 @@ Python integers; booleans and non-integer types raise `TypeError`.
 `vec` requires at least one positional argument. An iterable or the `n`
 keyword requires exactly one positional argument. An empty iterable or an
 iterable that runs out before supplying `n` components raises `ValueError`.
+
+## Change of basis
+
+`change_basis(coords, *, source=None, target=None)` converts coordinates
+from one full basis to another. Give each basis as an ordered sequence of
+vectors written in standard coordinates. An omitted basis means the standard
+basis, and omitting both returns parsed `coords`. The result is a tuple of
+SymPy expressions.
+
+```python
+from plutil import vectors
+
+diagonal = ((1, 1), (1, -1))
+vectors.change_basis((2, 3), source=diagonal)  # -> (5, -1)
+vectors.change_basis((5, -1), target=diagonal)  # -> (2, 3)
+```
+
+Coordinates must be nonempty. In `n` dimensions, each supplied basis must
+contain `n` vectors with `n` components each. A linearly dependent basis
+raises `ValueError`. A basis with a symbolic determinant such as `x` is
+accepted generically, so a result may contain `1/x` and is valid where that
+basis is nonsingular.
 
 ## Componentwise operations
 
@@ -128,6 +152,26 @@ vectors.are_orthogonal((x, 1), (1, -x))  # -> True
 vectors.are_orthogonal((1, 0, 0), (0, 1, 0), (0, 0, 1))  # -> True
 vectors.is_perp((3, 4), (-4, 3))  # -> True
 vectors.are_parallel((0, 0), (1, 2))  # -> False
+```
+
+`orthogonalize(*vecs)` applies Gram–Schmidt in input order and returns a tuple
+of nonzero, linearly independent vectors. The vectors are orthogonal under the
+same bilinear dot product as `are_orthogonal`; their lengths are not normalized.
+Zero and dependent inputs are omitted. No inputs return `()`. Empty vectors,
+unequal dimensions, and nonzero vectors with zero self-dot product raise
+`ValueError`.
+
+```python
+vectors.orthogonalize((1, 1), (2, 2), (0, 1))
+# -> ((1, 1), (-1/2, 1/2))
+```
+
+`orthonormalize(*vecs)` applies `hat` to each vector from `orthogonalize`,
+returning unit vectors with the same zero, dependence, and error behavior.
+
+```python
+vectors.orthonormalize((3, 0), (6, 0), (3, 4))
+# -> ((1, 0), (0, 1))
 ```
 
 ## Vector fields in three dimensions
