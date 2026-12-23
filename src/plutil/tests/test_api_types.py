@@ -285,7 +285,12 @@ def test_vector_predicates_return_booleans() -> None:
             (t, 2 * t),
             (1 + t, 2 + 2 * t),
             parameter=t,
+            exact=True,
         ),
+        bool,
+    )
+    assert_type(
+        equivalence.same_polynomial_up_to_scale(t + 1, 2 * t + 2, variables=t),
         bool,
     )
 

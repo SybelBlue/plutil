@@ -349,10 +349,14 @@ parameter does not change the represented line. The variable may be supplied
 as a name or a SymPy symbol.
 
 Affine structure is validated exactly. Direction and offset comparisons first
-use {py:func}`plutil.eq`; when SymPy cannot establish equality, they fall back
-to the probabilistic {py:func}`plutil.equivalence.equivalent` checker, sampling
-every remaining free symbol over the reals. A `True` result from that fallback
-is a grading heuristic rather than a symbolic proof.
+use {py:func}`plutil.eq`; by default, unresolved comparisons fall back to
+{py:func}`plutil.equivalence.check_numeric`, sampling every remaining free
+symbol over the reals. A `True` result from that fallback is a grading
+heuristic. Pass `exact=True` to use symbolic comparison alone. This can return
+`False` for equal lines when SymPy cannot establish an identity. It retains
+the existing zero-direction rule: a symbolic direction is rejected only if
+every component is provably zero, so a direction can vanish at special values
+of its other symbols.
 
 ```python
 import sympy as sp
@@ -367,8 +371,12 @@ vectors.same_parametric_line(
     shifted_and_scaled,
     target,
     parameter=t,
+    exact=True,
 )  # -> True
 ```
+
+The exact option can be passed through by a lens-based line grader without
+changing how its component lenses handle scores.
 
 Nonlinear components, zero directions, different dimensions, parallel lines at
 different offsets, and nonparallel directions return `False`.

@@ -159,14 +159,17 @@ def same_parametric_line(
     right: VectorInput,
     *,
     parameter: Variable,
+    exact: bool = False,
 ) -> bool:
     """Return whether two affine parametrizations describe the same line.
 
     Each component is sympified, and affine structure is validated exactly.
-    Direction and offset comparisons try exact symbolic equality first, then
-    use :func:`plutil.equivalence.check_numeric` over the real domain of every free
-    symbol. This fallback makes the result a grading heuristic rather than a
-    proof of equivalence.
+    Direction and offset comparisons try exact symbolic equality first. By
+    default, unresolved comparisons use :func:`plutil.equivalence.check_numeric`
+    over the real domain of every free symbol, making the result a grading
+    heuristic. Pass ``exact=True`` to decline unresolved comparisons instead
+    of sampling. This option does not change the zero-direction rule: a
+    symbolic direction is rejected only when all components are provably zero.
 
     Both parametrizations must be nonempty, have the same dimension, be affine
     in ``parameter``, and have a nonzero direction. Their directions may differ
@@ -205,10 +208,11 @@ def same_parametric_line(
 
     left_point, left_direction = left_parts
     right_point, right_direction = right_parts
+    compare = eq if exact else _broadly_equivalent
     if not _are_parallel(
         left_direction,
         right_direction,
-        compare=_broadly_equivalent,
+        compare=compare,
     ):
         return False
 
@@ -218,11 +222,11 @@ def same_parametric_line(
     )
     return _is_zero_vector(
         offset,
-        compare=_broadly_equivalent,
+        compare=compare,
     ) or _are_parallel(
         offset,
         right_direction,
-        compare=_broadly_equivalent,
+        compare=compare,
     )
 
 

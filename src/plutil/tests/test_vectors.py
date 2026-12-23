@@ -989,6 +989,69 @@ def test_equivalent_affine_lines_use_probabilistic_equivalence_fallback() -> Non
 
     assert not sp.simplify(unresolved_identity - a).is_zero
     assert same_parametric_line(equivalent, target, parameter=t)
+    assert not same_parametric_line(equivalent, target, parameter=t, exact=True)
+
+
+@pytest.mark.parametrize(
+    ("target", "equivalent"),
+    [
+        (
+            (1 + 2 * sp.Symbol("t"), 3 - sp.Symbol("t")),
+            (5 - 6 * sp.Symbol("t"), 1 + 3 * sp.Symbol("t")),
+        ),
+        (
+            (1 - 3 * sp.Symbol("t"), -1 + 9 * sp.Symbol("t"), 2 + 4 * sp.Symbol("t")),
+            (
+                -5 - 6 * sp.Symbol("t"),
+                17 + 18 * sp.Symbol("t"),
+                10 + 8 * sp.Symbol("t"),
+            ),
+        ),
+    ],
+)
+def test_exact_affine_lines_accept_shift_scale_and_reversal(
+    target: tuple[sp.Expr, ...], equivalent: tuple[sp.Expr, ...]
+) -> None:
+    assert same_parametric_line(equivalent, target, parameter="t", exact=True)
+    assert same_parametric_line(target, equivalent, parameter="t", exact=True)
+
+
+def test_exact_affine_lines_keep_tiny_nonzero_directions() -> None:
+    t = sp.Symbol("t")
+    tiny = sp.Rational(1, 10**80)
+
+    assert same_parametric_line(
+        (tiny * t, 2 * tiny * t),
+        (1 - 3 * tiny * t, 2 - 6 * tiny * t),
+        parameter=t,
+        exact=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ((0, 0), (sp.Symbol("t"), 0)),
+        ((sp.Symbol("t"), 0), (0, 0)),
+        ((sp.Symbol("t") ** 2, 0), (sp.Symbol("t"), 0)),
+        ((sp.Symbol("t"), 0), (sp.Symbol("t"), 1)),
+    ],
+)
+def test_exact_affine_lines_reject_zero_nonlinear_and_distinct_lines(
+    left: tuple[sp.Expr, ...], right: tuple[sp.Expr, ...]
+) -> None:
+    assert not same_parametric_line(left, right, parameter="t", exact=True)
+
+
+def test_exact_affine_lines_keep_current_symbolic_zero_direction_rule() -> None:
+    a, t = sp.symbols("a t")
+
+    assert same_parametric_line(
+        (a * t, 2 * a * t),
+        (a + 2 * a * t, 2 * a + 4 * a * t),
+        parameter=t,
+        exact=True,
+    )
 
 
 @pytest.mark.parametrize(

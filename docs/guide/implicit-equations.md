@@ -25,7 +25,52 @@ assert result.accepted
 assert result.exact
 ```
 
-## Supported exact contract
+## Polynomial residuals up to scale
+
+`equivalence.same_polynomial_up_to_scale(reference, candidate, *, variables)`
+checks whether two nonzero polynomial residuals differ by a nonzero real
+constant. It accepts already parsed SymPy expressions and has no effect on
+scores. Declare every polynomial variable; constants are allowed, including
+nonzero constant residuals. Coefficients must be exact, finite real SymPy
+numbers, so decimal `Float` coefficients are rejected. Symbolic coefficient
+equalities must be established; if SymPy cannot prove one, the predicate
+returns `False`.
+
+This is narrower than `grade_implicit`, which compares real zero sets.
+For example, `x` and `x**3` have the same zero set but are not scalar
+multiples. Zero residuals, undeclared symbols, nonpolynomials, and non-real
+or non-finite coefficients are also rejected.
+
+Canonical and follow-through grading can share the predicate while the lens
+continues to own score and feedback decisions:
+
+```python
+import sympy as sp
+
+from plutil import SympyQuestion, equivalence
+
+
+def grade_equation(lens: SympyQuestion, follow_through: sp.Expr) -> None:
+    submitted = lens.submitted_answer
+    if lens.format_error is not None or not isinstance(submitted, sp.Expr):
+        return
+
+    canonical = lens.correct_answer
+    if isinstance(canonical, sp.Expr) and equivalence.same_polynomial_up_to_scale(
+        canonical, submitted, variables=lens.variables
+    ):
+        lens.set_rich_score(1.0, preserve_higher=True)
+    elif equivalence.same_polynomial_up_to_scale(
+        follow_through, submitted, variables=lens.variables
+    ):
+        lens.set_rich_score(
+            1.0,
+            feedback="This result is consistent with your earlier work.",
+            preserve_higher=True,
+        )
+```
+
+## Supported exact contract for `check_implicit`
 
 This API intentionally supports a bounded subset so a student submission
 cannot start an unbounded symbolic calculation. Every residual and individual
