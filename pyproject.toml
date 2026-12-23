@@ -9,7 +9,7 @@ requires-python = ">=3.13"
 dependencies = ["prairielearn", "numpy==2.4.6"]
 
 [project.urls]
-Documentation = "https://plutil-readthedocs.readthedocs.io/"
+Documentation = "https://plutil.readthedocs.io/"
 Source = "https://github.com/SybelBlue/plutil"
 
 [dependency-groups]
