@@ -57,7 +57,7 @@ iterable that runs out before supplying `n` components raises `ValueError`.
 
 ## Change of basis
 
-`change_basis(coords, *, from_basis=None, to_basis=None)` converts coordinates
+`change_basis(coords, *, source=None, target=None)` converts coordinates
 from one full basis to another. Give each basis as an ordered sequence of
 vectors written in standard coordinates. An omitted basis means the standard
 basis, and omitting both returns parsed `coords`. The result is a tuple of
@@ -67,8 +67,8 @@ SymPy expressions.
 from plutil import vectors
 
 diagonal = ((1, 1), (1, -1))
-vectors.change_basis((2, 3), from_basis=diagonal)  # -> (5, -1)
-vectors.change_basis((5, -1), to_basis=diagonal)  # -> (2, 3)
+vectors.change_basis((2, 3), source=diagonal)  # -> (5, -1)
+vectors.change_basis((5, -1), target=diagonal)  # -> (2, 3)
 ```
 
 Coordinates must be nonempty. In `n` dimensions, each supplied basis must

@@ -174,10 +174,10 @@ def change_basis(
     coords: VectorInput,
     /,
     *,
-    from_basis: Sequence[VectorInput] | sp.Tuple | None = None,
-    to_basis: Sequence[VectorInput] | sp.Tuple | None = None,
+    source: Sequence[VectorInput] | sp.Tuple | None = None,
+    target: Sequence[VectorInput] | sp.Tuple | None = None,
 ) -> Vector:
-    """Convert coordinates from ``from_basis`` to ``to_basis``.
+    """Convert coordinates from ``source`` to ``target``.
 
     Basis vectors are ordered columns in standard coordinates. An omitted
     basis means the standard basis; omitting both returns parsed ``coords``.
@@ -190,24 +190,24 @@ def change_basis(
     coordinates = _sympify_vector(coords)
     if not coordinates:
         raise ValueError("change_basis requires nonempty coordinates")
-    if from_basis is None and to_basis is None:
+    if source is None and target is None:
         return coordinates
 
     dimension = len(coordinates)
-    source = (
+    source_matrix = (
         sp.eye(dimension)
-        if from_basis is None
-        else _basis_matrix(from_basis, dimension=dimension, name="from_basis")
+        if source is None
+        else _basis_matrix(source, dimension=dimension, name="source basis")
     )
-    target = (
+    target_matrix = (
         sp.eye(dimension)
-        if to_basis is None
-        else _basis_matrix(to_basis, dimension=dimension, name="to_basis")
+        if target is None
+        else _basis_matrix(target, dimension=dimension, name="target basis")
     )
     try:
-        converted = target.LUsolve(source * sp.Matrix(coordinates))
+        converted = target_matrix.LUsolve(source_matrix * sp.Matrix(coordinates))
     except NonInvertibleMatrixError as exc:
-        raise ValueError("to_basis vectors must be linearly independent") from exc
+        raise ValueError("target basis vectors must be linearly independent") from exc
     return tuple(converted)
 
 

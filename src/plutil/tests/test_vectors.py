@@ -204,10 +204,10 @@ def test_change_basis_with_standard_defaults_and_round_trip() -> None:
     diagonal = ((1, 1), (1, -1))
 
     assert change_basis((2, 3)) == (2, 3)
-    assert change_basis((2, 3), from_basis=diagonal) == (5, -1)
-    assert change_basis((5, -1), to_basis=diagonal) == (2, 3)
-    assert change_basis((2, 3), from_basis=diagonal, to_basis=diagonal) == (2, 3)
-    assert change_basis((2, 3), from_basis=diagonal, to_basis=((2, 0), (0, 1))) == (
+    assert change_basis((2, 3), source=diagonal) == (5, -1)
+    assert change_basis((5, -1), target=diagonal) == (2, 3)
+    assert change_basis((2, 3), source=diagonal, target=diagonal) == (2, 3)
+    assert change_basis((2, 3), source=diagonal, target=((2, 0), (0, 1))) == (
         sp.Rational(5, 2),
         -1,
     )
@@ -217,28 +217,28 @@ def test_change_basis_supports_one_dimension_and_symbolic_components() -> None:
     x = sp.Symbol("x")
     symbolic = ((x, 0), (0, 1))
 
-    assert change_basis((3,), from_basis=((2,),), to_basis=((6,),)) == (1,)
-    assert change_basis((2, 3), from_basis=symbolic) == (2 * x, 3)
-    assert change_basis((2, 3), to_basis=symbolic) == (2 / x, 3)
-    assert change_basis((pl.sympy_to_json(x), 1), to_basis=symbolic) == (1, 1)
+    assert change_basis((3,), source=((2,),), target=((6,),)) == (1,)
+    assert change_basis((2, 3), source=symbolic) == (2 * x, 3)
+    assert change_basis((2, 3), target=symbolic) == (2 / x, 3)
+    assert change_basis((pl.sympy_to_json(x), 1), target=symbolic) == (1, 1)
 
 
 def test_change_basis_accepts_sympy_tuple_bases() -> None:
     diagonal = sp.Tuple(sp.Tuple(1, 1), sp.Tuple(1, -1))
 
-    assert change_basis(sp.Tuple(2, 3), from_basis=diagonal) == (5, -1)
+    assert change_basis(sp.Tuple(2, 3), source=diagonal) == (5, -1)
 
 
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"from_basis": ()}, "exactly 2 vectors"),
-        ({"to_basis": ((1, 0),)}, "exactly 2 vectors"),
-        ({"from_basis": (1, (0, 1))}, "2 components"),
-        ({"from_basis": ((1, 0), (0, 1, 0))}, "2 components"),
-        ({"to_basis": ((1, 0), (0, 1, 0))}, "2 components"),
-        ({"from_basis": ((1, 2), (2, 4))}, "linearly independent"),
-        ({"to_basis": ((1, 2), (2, 4))}, "linearly independent"),
+        ({"source": ()}, "exactly 2 vectors"),
+        ({"target": ((1, 0),)}, "exactly 2 vectors"),
+        ({"source": (1, (0, 1))}, "2 components"),
+        ({"source": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"target": ((1, 0), (0, 1, 0))}, "2 components"),
+        ({"source": ((1, 2), (2, 4))}, "linearly independent"),
+        ({"target": ((1, 2), (2, 4))}, "linearly independent"),
     ],
 )
 def test_change_basis_rejects_invalid_bases(kwargs, message) -> None:
