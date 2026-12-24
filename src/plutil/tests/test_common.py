@@ -399,6 +399,36 @@ def test_latex_can_render_log_with_explicit_base_and_display_fractions():
 
 
 @pytest.mark.parametrize(
+    ("style", "base_tex"),
+    [
+        ("radical", r"\sqrt{x^{3}}"),
+        ("stacked", r"x^{\dfrac{3}{2}}"),
+        ("linear", r"x^{3/2}"),
+    ],
+)
+def test_latex_applies_ratio_power_style_to_log_base(style, base_tex):
+    rendered = latex(
+        sympy.log(x),
+        log_base=x ** sympy.Rational(3, 2),
+        ratio_power_style=style,
+    )
+
+    assert rendered == rf"\log_{{{base_tex}}}{{\left(x \right)}}"
+
+
+@pytest.mark.parametrize(
+    ("displaystyle", "fraction"),
+    [(True, r"\dfrac{1}{2}"), (False, r"\frac{1}{2}")],
+)
+def test_latex_applies_displaystyle_to_log_base(displaystyle, fraction):
+    rendered = latex(
+        sympy.log(x), log_base=sympy.Rational(1, 2), displaystyle=displaystyle
+    )
+
+    assert rendered == rf"\log_{{{fraction}}}{{\left(x \right)}}"
+
+
+@pytest.mark.parametrize(
     "operator",
     [sympy.sin, sympy.cos, sympy.tan, sympy.csc, sympy.sec, sympy.cot],
 )
