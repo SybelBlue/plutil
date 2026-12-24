@@ -279,7 +279,12 @@ def latex(
     if parsed_log_base == sympy.E:
         return rendered.replace(r"\log", r"\ln")
 
-    return rendered.replace(r"\log", rf"\log_{{{sympy.latex(parsed_log_base)}}}")
+    base_tex = latex(
+        parsed_log_base,
+        displaystyle=displaystyle,
+        ratio_power_style=style,
+    )
+    return rendered.replace(r"\log", rf"\log_{{{base_tex}}}")
 
 
 def count_in_latex(
