@@ -14,6 +14,7 @@ import numpy as np
 import prairielearn as pl
 import prairielearn.sympy_utils as psu
 import sympy
+from sympy.printing.latex import LatexPrinter
 
 from .common import (
     ExprInput,
@@ -132,8 +133,7 @@ def mbool(value: Any) -> Literal["true", "false"]:
     return "true" if value else "false"
 
 
-_INV_TRIG_OPERATOR_RE: re.Pattern[str] | None = None
-_DISPLAY_OPERATOR_RE: re.Pattern[str] | None = None
+_DISPLAY_OPERATOR_RE: Final = re.compile(r"\\(sum|int|prod)")
 _RATIO_POWER_STYLE_UNSET: Final[object] = object()
 _RATIO_POWER_STYLE_DEFAULT: Final[RatioPowerStyle] = cast(
     RatioPowerStyle, _RATIO_POWER_STYLE_UNSET
@@ -251,40 +251,28 @@ def latex(
             ratio_power_style=style,
         )
 
-    global _DISPLAY_OPERATOR_RE, _INV_TRIG_OPERATOR_RE
-    _INV_TRIG_OPERATOR_RE = _INV_TRIG_OPERATOR_RE or re.compile(
-        r"\\operatorname{a(sin|cos|tan|csc|sec|cot)}"
-    )
     if psu.is_sympy_json(expr):
         parsed = to_expr(expr)
     else:
         parsed = sympy.sympify(expr) if reparse else expr
-    if style == "radical" and isinstance(parsed, sympy.Basic):
-        parsed = parsed.replace(_is_ratio_power, _display_ratio_power)
-    if style == "linear" and isinstance(parsed, sympy.Basic):
-        parsed = parsed.replace(_is_large_operator, _inline_operator_limits)
-    unparsed = str(sympy.latex(parsed, fold_frac_powers=style == "linear"))
-    rendered = _INV_TRIG_OPERATOR_RE.sub(r"\\operatorname{\1}^{-1}", unparsed).replace(
-        r"\int\limits", r"\int"
-    )
-    if displaystyle:
-        _DISPLAY_OPERATOR_RE = _DISPLAY_OPERATOR_RE or re.compile(r"\\(sum|int|prod)")
-        rendered = _DISPLAY_OPERATOR_RE.sub(r"\\displaystyle \g<0>", rendered)
-        rendered = rendered.replace(r"\frac", r"\dfrac")
-    if log_base is None:
-        return rendered
-    if log_base == math.e:
-        return rendered.replace(r"\log", r"\ln")
-    parsed_log_base = _input_to_expr(log_base)
-    if parsed_log_base == sympy.E:
-        return rendered.replace(r"\log", r"\ln")
-
-    base_tex = latex(
-        parsed_log_base,
-        displaystyle=displaystyle,
+    ln_notation = log_base is not None and log_base == math.e
+    base_tex: str | None = None
+    if log_base is not None and not ln_notation:
+        parsed_log_base = _input_to_expr(log_base)
+        if parsed_log_base == sympy.E:
+            ln_notation = True
+        else:
+            base_tex = latex(
+                parsed_log_base,
+                displaystyle=displaystyle,
+                ratio_power_style=style,
+            )
+    return _PlLatexPrinter(
+        {"ln_notation": ln_notation},
         ratio_power_style=style,
-    )
-    return rendered.replace(r"\log", rf"\log_{{{base_tex}}}")
+        displaystyle=displaystyle,
+        log_base_tex=base_tex,
+    ).doprint(parsed)
 
 
 def count_in_latex(
@@ -316,9 +304,6 @@ def _display_ratio_power(value: sympy.Pow) -> sympy.Expr:
     return sympy.Pow(root, -1, evaluate=False) if exponent.p < 0 else root
 
 
-_LARGE_OPERATORS: Final = (sympy.Integral, sympy.Sum, sympy.Product)
-
-
 class _InlineFractions(sympy.Expr):
     """Display-only wrapper that renders short fractions in its argument as ``p / q``."""
 
@@ -332,10 +317,6 @@ class _InlineFractions(sympy.Expr):
             settings["fold_short_frac"] = previous
 
 
-def _is_large_operator(value: sympy.Basic) -> bool:
-    return isinstance(value, _LARGE_OPERATORS)
-
-
 def _inline_operator_limits(value: sympy.Basic) -> sympy.Basic:
     """Wrap the bounds of an integral, sum, or product so they render as ``p / q``.
 
@@ -346,6 +327,93 @@ def _inline_operator_limits(value: sympy.Basic) -> sympy.Basic:
         for limit in cast(Any, value).limits
     )
     return type(value)(cast(Any, value).function, *limits)
+
+
+class _PlLatexPrinter(LatexPrinter):
+    """Match LatexPrinter by default; enable plutil styles with explicit options."""
+
+    @overload
+    def __init__(self, settings: Mapping[str, Any] | None = None) -> None: ...
+
+    @overload
+    def __init__(
+        self,
+        settings: Mapping[str, Any] | None = None,
+        *,
+        ratio_power_style: RatioPowerStyle,
+        displaystyle: bool,
+        log_base_tex: str | None = None,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        settings: Mapping[str, Any] | None = None,
+        *,
+        ratio_power_style: RatioPowerStyle | None = None,
+        displaystyle: bool = False,
+        log_base_tex: str | None = None,
+    ) -> None:
+        if ratio_power_style is None and (displaystyle or log_base_tex is not None):
+            raise TypeError("ratio_power_style is required for plutil formatting")
+        resolved_settings = dict(settings or {})
+        if ratio_power_style is not None:
+            resolved_settings["fold_frac_powers"] = ratio_power_style == "linear"
+        super().__init__(resolved_settings)
+        self._ratio_power_style = ratio_power_style
+        self._displaystyle = displaystyle
+        self._log_base_tex = log_base_tex
+
+    def doprint(self, expr: Any) -> str:
+        rendered = super().doprint(expr)
+        if self._ratio_power_style is None:
+            return rendered
+        # Preserve PrairieLearn's fragment-level display formatting.
+        rendered = rendered.replace(r"\int\limits", r"\int")
+        if self._displaystyle:
+            rendered = _DISPLAY_OPERATOR_RE.sub(r"\\displaystyle \g<0>", rendered)
+            rendered = rendered.replace(r"\frac", r"\dfrac")
+        return rendered
+
+    def _print_Pow(self, expr: sympy.Pow) -> str:
+        if self._ratio_power_style == "radical" and _is_ratio_power(expr):
+            return cast(str, self._print(_display_ratio_power(expr)))
+        return cast(str, super()._print_Pow(expr))
+
+    def _print_Function(self, expr: sympy.Function, exp: str | None = None) -> str:
+        rendered = cast(str, super()._print_Function(expr, exp=exp))
+        if self._ratio_power_style is None:
+            return rendered
+        name = expr.func.__name__
+        if name in ("asin", "acos", "atan", "acsc", "asec", "acot"):
+            # SymPy's power style uses \sin^{-1}; retain our operatorname form.
+            prefix = rf"\operatorname{{{name}}}"
+            if rendered.startswith(prefix):
+                return rf"\operatorname{{{name[1:]}}}^{{-1}}" + rendered[len(prefix) :]
+        return rendered
+
+    def _print_log(self, expr: sympy.Expr, exp: str | None = None) -> str:
+        if self._log_base_tex is None:
+            return cast(str, super()._print_log(expr, exp=exp))
+        rendered = (
+            rf"\log_{{{self._log_base_tex}}}"
+            rf"{{\left({self._print(expr.args[0])} \right)}}"
+        )
+        return rf"{rendered}^{{{exp}}}" if exp is not None else rendered
+
+    def _print_Integral(self, expr: sympy.Integral) -> str:
+        if self._ratio_power_style == "linear":
+            expr = cast(sympy.Integral, _inline_operator_limits(expr))
+        return cast(str, super()._print_Integral(expr))
+
+    def _print_Sum(self, expr: sympy.Sum) -> str:
+        if self._ratio_power_style == "linear":
+            expr = cast(sympy.Sum, _inline_operator_limits(expr))
+        return cast(str, super()._print_Sum(expr))
+
+    def _print_Product(self, expr: sympy.Product) -> str:
+        if self._ratio_power_style == "linear":
+            expr = cast(sympy.Product, _inline_operator_limits(expr))
+        return cast(str, super()._print_Product(expr))
 
 
 @overload
@@ -434,7 +502,10 @@ def lim_latex(
     :func:`latex`.
     """
     style = _resolve_ratio_power_style(ratio_power_style, simplifyRatioPowers)
-    direction = rf"^{{{dir}}}" if dir and dir not in ("+-", "-+") else ""
+    direction_text = "" if dir is None else str(dir)
+    direction = (
+        rf"^{{{direction_text}}}" if direction_text not in ("", "+-", "-+") else ""
+    )
     var_items = _limit_sequence(var)
     val_items = _limit_sequence(val)
     if (var_items is None) != (val_items is None):

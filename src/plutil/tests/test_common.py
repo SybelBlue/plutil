@@ -7,6 +7,7 @@ import prairielearn as pl
 import pytest
 import sympy
 from sympy.abc import n, t, x, y
+from sympy.printing.latex import LatexPrinter
 
 import plutil
 import plutil.common as common_mod
@@ -23,7 +24,7 @@ from plutil.common import (
     truncate_to_significant_digits,
 )
 from plutil.feedback import set_if_trivial
-from plutil.fmt import latex, lim_latex
+from plutil.fmt import _PlLatexPrinter, latex, lim_latex
 from plutil.lenses import Question, SympyQuestion
 from plutil.tests.helpers import question_data
 
@@ -399,6 +400,27 @@ def test_latex_can_render_log_with_explicit_base_and_display_fractions():
 
 
 @pytest.mark.parametrize(
+    "settings",
+    [
+        None,
+        {"fold_frac_powers": True, "ln_notation": True},
+        {"mode": "inline"},
+    ],
+)
+def test_private_latex_printer_preserves_base_settings(settings):
+    expr = (
+        sympy.log(x) + sympy.asin(x) + x ** sympy.Rational(3, 2) + sympy.Limit(x, x, 0)
+    )
+    expected = LatexPrinter(settings).doprint(expr)
+    printer: LatexPrinter = _PlLatexPrinter(settings)
+
+    assert printer.doprint(expr) == expected
+    assert _PlLatexPrinter(settings=settings).doprint(expr) == expected
+    if settings is None:
+        assert _PlLatexPrinter().doprint(expr) == expected
+
+
+@pytest.mark.parametrize(
     ("style", "base_tex"),
     [
         ("radical", r"\sqrt{x^{3}}"),
@@ -426,6 +448,19 @@ def test_latex_applies_displaystyle_to_log_base(displaystyle, fraction):
     )
 
     assert rendered == rf"\log_{{{fraction}}}{{\left(x \right)}}"
+
+
+def test_latex_preserves_custom_latex_when_log_base_is_set():
+    class CustomLatex(sympy.Function):
+        def _latex(self, printer):
+            argument = printer._print(self.args[0])
+            return rf"\log_{{7}}{{\left({argument} \right)}} + \operatorname{{asin}}"
+
+    expected = r"\log_{7}{\left(x \right)} + \operatorname{asin}"
+    custom_expr = cast(sympy.Expr, CustomLatex(x))
+
+    assert latex(custom_expr, log_base=2) == expected
+    assert latex(custom_expr, log_base=sympy.E) == expected
 
 
 @pytest.mark.parametrize(
@@ -727,6 +762,20 @@ def test_lim_latex_renders_two_sided_limit():
     rendered = lim_latex(var=x, val=3, body=x**2)
 
     assert rendered == r"\displaystyle \lim_{x \to 3} {x^{2}}"
+
+
+def test_latex_renders_sympy_two_sided_limit():
+    value = sympy.Limit(1 / x, x, 0, dir="+-")
+
+    assert latex(value) == r"\displaystyle \lim_{x \to 0} {\dfrac{1}{x}}"
+
+
+def test_lim_latex_formats_nested_limits_with_shared_options():
+    inner = sympy.Limit(sympy.log(x), x, 0, dir="+-")
+
+    assert lim_latex(
+        var=n, val=sympy.oo, body=inner, log_base=2, displaystyle=False
+    ) == (r"\lim_{n \to \infty} {\lim_{x \to 0} {\log_{2}{\left(x \right)}}}")
 
 
 def test_lim_latex_renders_multivariable_limit():
