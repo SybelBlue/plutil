@@ -322,8 +322,5 @@ The initial array API includes `bool`, `mbool`, `sign`, `int`, `float`,
 `rand.base`; `normal` and `exponential` accept an optional NumPy `Generator`
 and otherwise seed one reproducibly from `rand.base`.
 
-The former flat SymPy names (`rand.spsign`, `rand.spint`, `rand.sprational`,
-`rand.poly`, `rand.poly_roots`, and `rand.in_domain`) remain available with
-deprecation warnings. The trailing-underscore factory helpers are also
-deprecated in favor of `rand.factory`. The deprecated `rand.Domain` type alias
-remains available for annotations that have not yet migrated to `rand.sp.Domain`.
+Use `rand.sp` for SymPy generators and `rand.factory` to create reusable
+generators. Use `rand.sp.Domain` for domain annotations.
