@@ -5,10 +5,11 @@ from inspect import isfunction
 from plutil import vectors
 
 project = "plutil"
-author = "plutil contributors"
+author = "serena caraco"
 
 extensions = [
     "myst_parser",
+    "sphinxcontrib.katex",
     "sphinx.ext.autodoc",
     "sphinx.ext.autosummary",
     "sphinx.ext.intersphinx",

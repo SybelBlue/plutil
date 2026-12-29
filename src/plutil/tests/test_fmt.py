@@ -15,8 +15,8 @@ from sympy.abc import x
 import plutil
 import plutil.common as common_mod
 from plutil import Choice, ChoiceSet, defmt, fmt, vectors
-from plutil.ode import OdeCheckResult
 from plutil.lenses import MultiDict
+from plutil.ode import OdeCheckResult
 
 
 def test_lim_latex_exports() -> None:
@@ -267,6 +267,20 @@ def test_matrix_latex_supports_parentheses() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("matrix_format", "expected"),
+    [
+        ("vmatrix", r"\begin{vmatrix}1 & 2 \\ 3 & 4\end{vmatrix}"),
+        ("Vmatrix", r"\begin{Vmatrix}1 & 2 \\ 3 & 4\end{Vmatrix}"),
+        ("angle", r"\left\langle\begin{matrix}1 & 2 \\ 3 & 4\end{matrix}\right\rangle"),
+    ],
+)
+def test_matrix_latex_supports_bars_and_angles(
+    matrix_format: fmt.MatrixFormat, expected: str
+) -> None:
+    assert fmt.matrix_latex([[1, 2], [3, 4]], format=matrix_format) == expected
+
+
 def test_matrix_latex_transposes_numpy_arrays_and_normalizes_scalars() -> None:
     value = np.array([[1, 2], [3, 4]], dtype=np.int64)
 
@@ -276,7 +290,10 @@ def test_matrix_latex_transposes_numpy_arrays_and_normalizes_scalars() -> None:
 
 
 def test_matrix_latex_rejects_unknown_format() -> None:
-    with pytest.raises(ValueError, match="format must be one of: bmatrix, pmatrix"):
+    with pytest.raises(
+        ValueError,
+        match="format must be one of: Vmatrix, angle, bmatrix, pmatrix, vmatrix",
+    ):
         fmt.matrix_latex([[1]], format="matrix")  # pyright: ignore[reportArgumentType]
 
 

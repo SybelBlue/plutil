@@ -95,9 +95,17 @@ applied to every coordinate and to the body.
 ### Matrix LaTeX
 
 `fmt.matrix_latex` renders rectangular nested sequences and two-dimensional
-NumPy arrays. It uses `format="bmatrix"` and square brackets by default; pass
-`format="pmatrix"` for parentheses. `transpose=True` transposes the values
-before rendering them.
+NumPy arrays. These `format` values render `[[1, 2], [3, 4]]` as follows:
+
+| `format` | Rendered matrix |
+| --- | --- |
+| `"bmatrix"` (default) | {math}`\begin{bmatrix}1 & 2 \\ 3 & 4\end{bmatrix}` |
+| `"pmatrix"` | {math}`\begin{pmatrix}1 & 2 \\ 3 & 4\end{pmatrix}` |
+| `"vmatrix"` | {math}`\begin{vmatrix}1 & 2 \\ 3 & 4\end{vmatrix}` |
+| `"Vmatrix"` | {math}`\begin{Vmatrix}1 & 2 \\ 3 & 4\end{Vmatrix}` |
+| `"angle"` | {math}`\left\langle\begin{matrix}1 & 2 \\ 3 & 4\end{matrix}\right\rangle` |
+
+`transpose=True` transposes the values before rendering them.
 
 ```python
 import numpy as np
@@ -192,7 +200,7 @@ symbols are escaped, grouping commas are protected from punctuation spacing,
 codes and names use `\mathrm`, and accounting parentheses use `\left` and
 `\right`. For example, render `fmt.currency(1234.5, latex=True)` inside an
 existing `\(...\)` context. The plain default remains appropriate for logs,
-CSV output, or an HTML element marked `mathjax_ignore`.
+CSV output, or HTML outside a math role.
 
 `quantity` automatically selects engineering-scale SI prefixes, or accepts an
 explicit prefix or `None`. An uncertainty is rounded to one significant digit,
