@@ -41,8 +41,8 @@ type MatrixInput = (
     Sequence[Sequence[LatexableValue | np.generic]] | np.ndarray[Any, Any]
 )
 """A rectangular nested sequence or two-dimensional NumPy array."""
-type MatrixFormat = Literal["bmatrix", "pmatrix"]
-"""LaTeX environment used to delimit a matrix."""
+type MatrixFormat = Literal["bmatrix", "pmatrix", "vmatrix", "Vmatrix", "angle"]
+"""Delimiter style used to render a LaTeX matrix."""
 
 type Notation = Literal["standard", "general", "scientific", "engineering", "compact"]
 type ExponentStyle = Literal["e", "times"]
@@ -125,7 +125,9 @@ _SIGN_DISPLAYS: Final = frozenset(("auto", "always", "except_zero", "never"))
 _CURRENCY_DISPLAYS: Final = frozenset(("symbol", "code", "name"))
 _CURRENCY_SIGNS: Final = frozenset(("standard", "accounting"))
 _UNCERTAINTY_STYLES: Final = frozenset(("plus_minus", "parenthetical"))
-_MATRIX_FORMATS: Final = frozenset(("bmatrix", "pmatrix"))
+_MATRIX_FORMATS: Final = frozenset(
+    ("bmatrix", "pmatrix", "vmatrix", "Vmatrix", "angle")
+)
 
 
 def mbool(value: Any) -> Literal["true", "false"]:
@@ -591,8 +593,10 @@ def matrix_latex(
 ) -> str:
     r"""Render a rectangular collection as a LaTeX matrix.
 
-    ``format`` selects square brackets (``"bmatrix"``) or parentheses
-    (``"pmatrix"``). Set ``transpose`` to render the transposed collection.
+    ``format`` selects square brackets (``"bmatrix"``), parentheses
+    (``"pmatrix"``), determinant bars (``"vmatrix"``), double bars
+    (``"Vmatrix"``), or angle brackets (``"angle"``). Set ``transpose``
+    to render the transposed collection.
     """
     _typecheck("format", format, _MATRIX_FORMATS)
 
@@ -628,6 +632,8 @@ def matrix_latex(
         )
         for row in rows
     )
+    if format == "angle":
+        return rf"\left\langle\begin{{matrix}}{body}\end{{matrix}}\right\rangle"
     return rf"\begin{{{format}}}{body}\end{{{format}}}"
 
 
